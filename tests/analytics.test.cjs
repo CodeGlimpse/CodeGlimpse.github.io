@@ -12,7 +12,7 @@ function memoryStorage(initial = {}) {
     };
 }
 
-function analyticsFixture({ optedOut = false, hash = '', search = '' } = {}) {
+function analyticsFixture({ optedOut = false, privateTool = false, hash = '', search = '' } = {}) {
     const scripts = [];
     const listeners = new Map();
     const config = {
@@ -33,6 +33,7 @@ function analyticsFixture({ optedOut = false, hash = '', search = '' } = {}) {
         },
         head: { appendChild(script) { scripts.push(script); } },
         querySelector(selector) {
+            if (selector === '[data-codeglimpse-analytics-disabled]') return privateTool ? {} : null;
             if (selector === '[data-codeglimpse-analytics-config]') return config;
             return null;
         },
@@ -128,4 +129,13 @@ test('redacts share fragments added by client-side navigation', () => {
 
     assert.equal(fixture.window.__codeglimpsePrivateShareHash, '#cgshare=CLIENT_NAV_SENTINEL');
     assert.equal(fixture.replaced.at(-1).url, '/tools/json/');
+});
+
+test('does not start any analytics provider on a private tool even with provider config', () => {
+    const fixture = analyticsFixture({ privateTool: true });
+    const state = analytics.start(fixture.document, fixture.window, fixture.config);
+    assert.equal(state.enabled, false);
+    assert.equal(state.optedOut, false);
+    assert.deepEqual(fixture.scripts, []);
+    assert.equal(fixture.window.localStorage.getItem(analytics.OPTOUT_KEY), null);
 });

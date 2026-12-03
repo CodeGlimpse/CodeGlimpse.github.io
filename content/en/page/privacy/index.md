@@ -22,6 +22,8 @@ CodeGlimpse is a static blog and browser-tool site. The online tools perform the
 
 ## Site analytics
 
+JWT, password, image, and QR code tool pages do not load third-party analytics.
+
 The site loads these third-party analytics services by default to understand visits and overall interaction quality:
 
 - Google Analytics 4: page views, language, and general device/referrer information.

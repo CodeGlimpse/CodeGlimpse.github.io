@@ -28,33 +28,35 @@
 
     function getTimezones() {
         if (typeof Intl.supportedValuesOf === 'function') {
-            return Intl.supportedValuesOf('timeZone');
+            return Array.from(new Set(['UTC', ...Intl.supportedValuesOf('timeZone')]));
         }
         const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
         return Array.from(new Set([local, ...FALLBACK_TIMEZONES].filter(Boolean)));
     }
 
-    function parseTimestamp(value) {
+    const UNIT_SCALE = { seconds: 1000000n, milliseconds: 1000n, microseconds: 1n };
+
+    function parseTimestamp(value, selectedUnit = 'auto') {
         const text = String(value).trim();
-        if (!/^[+-]?\d+$/.test(text)) {
-            throw new SyntaxError('Timestamp must be an integer');
-        }
-
-        const numericValue = Number(text);
-        if (!Number.isSafeInteger(numericValue)) {
-            throw new RangeError('Timestamp is outside the safe integer range');
-        }
-
-        const digits = Math.abs(numericValue).toString().length;
-        const unit = digits <= 11 ? 'seconds' : 'milliseconds';
-        const milliseconds = unit === 'seconds' ? numericValue * 1000 : numericValue;
-        if (!Number.isSafeInteger(milliseconds)) {
-            throw new RangeError('Timestamp is outside the safe integer range');
-        }
-
+        if (!/^[+-]?\d+$/.test(text)) throw new SyntaxError('Timestamp must be an integer');
+        const integer = BigInt(text);
+        const digits = (integer < 0n ? -integer : integer).toString().length;
+        const unit = selectedUnit === 'auto'
+            ? (digits <= 11 ? 'seconds' : digits <= 14 ? 'milliseconds' : 'microseconds')
+            : selectedUnit;
+        if (!Object.hasOwn(UNIT_SCALE, unit)) throw new RangeError('Unsupported timestamp unit');
+        const microseconds = integer * UNIT_SCALE[unit];
+        // Unix instants before 1970 must round down, including partial milliseconds.
+        const milliseconds = Number(microseconds / 1000n - (microseconds % 1000n < 0n ? 1n : 0n));
         const date = new Date(milliseconds);
         if (Number.isNaN(date.getTime())) throw new RangeError('Timestamp is outside the Date range');
-        return { date, milliseconds, unit };
+        return { date, milliseconds, unit, microseconds: microseconds.toString() };
+    }
+
+    function timestampFromSeconds(seconds, selectedUnit = 'auto') {
+        const unit = selectedUnit === 'auto' ? 'seconds' : selectedUnit;
+        if (!Object.hasOwn(UNIT_SCALE, unit)) throw new RangeError('Unsupported timestamp unit');
+        return (BigInt(seconds) * UNIT_SCALE.seconds / UNIT_SCALE[unit]).toString();
     }
 
     function createUtcDate(year, month, day, hour, minute, second) {
@@ -89,41 +91,45 @@
         return { year, month, day, hour, minute, second };
     }
 
-    function getOffsetMinutes(date, timeZone) {
+    function getOffsetSeconds(date, timeZone) {
         const parts = new Intl.DateTimeFormat('en-US', {
             timeZone,
             timeZoneName: 'longOffset'
         }).formatToParts(date);
-        const offsetName = parts.find(part => part.type === 'timeZoneName')?.value || 'GMT';
-        const match = offsetName.match(/^GMT([+-])(\d{1,2})(?::?(\d{2}))?$/);
+        const value = parts.find(part => part.type === 'timeZoneName')?.value || 'GMT';
+        const match = value.match(/^GMT([+-])(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
         if (!match) return 0;
-        const minutes = Number(match[2]) * 60 + Number(match[3] || 0);
-        return (match[1] === '+' ? 1 : -1) * minutes;
+        const seconds = Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4] || 0);
+        return match[1] === '+' ? seconds : -seconds;
     }
 
-    function dateTimeToTimestamp(value, timeZone) {
+    function getOffsetMinutes(date, timeZone) {
+        return getOffsetSeconds(date, timeZone) / 60;
+    }
+
+    function dateTimeCandidates(value, timeZone) {
         const parts = parseDateTime(value);
         const naiveUtc = createUtcDate(
-            parts.year,
-            parts.month,
-            parts.day,
-            parts.hour,
-            parts.minute,
-            parts.second
+            parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second
         ).getTime();
-        let timestamp = naiveUtc;
-
-        // Recalculate once after applying the first offset so DST boundaries use
-        // the offset that is valid at the candidate instant.
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-            timestamp = naiveUtc - getOffsetMinutes(new Date(timestamp), timeZone) * 60000;
+        const offsets = new Set();
+        // Collect the offsets around the transition, including non-hour shifts.
+        for (let hours = -48; hours <= 48; hours += 6) {
+            offsets.add(getOffsetSeconds(new Date(naiveUtc + hours * 3600000), timeZone));
         }
+        const candidates = Array.from(offsets, offset => (naiveUtc - offset * 1000) / 1000)
+            .filter(seconds => formatDate(new Date(seconds * 1000), timeZone) === formatDateParts(parts))
+            .sort((a, b) => a - b);
+        if (!candidates.length) throw new RangeError('Date time does not exist in the selected timezone');
+        return candidates;
+    }
 
-        const result = new Date(timestamp);
-        if (formatDate(result, timeZone) !== formatDateParts(parts)) {
-            throw new RangeError('Date time does not exist in the selected timezone');
-        }
-        return Math.floor(timestamp / 1000);
+    function dateTimeToTimestamp(value, timeZone, choice) {
+        const candidates = dateTimeCandidates(value, timeZone);
+        if (choice === 'earlier') return candidates[0];
+        if (choice === 'later') return candidates[candidates.length - 1];
+        if (candidates.length > 1) throw new RangeError('Date time occurs more than once in the selected timezone');
+        return candidates[0];
     }
 
     function formatDateParts(parts) {
@@ -148,7 +154,7 @@
             hour: '2-digit',
             minute: '2-digit',
             second: '2-digit',
-            hour12: false
+            hourCycle: 'h23'
         }).formatToParts(date).reduce((result, part) => {
             if (part.type !== 'literal') result[part.type] = Number(part.value);
             return result;
@@ -157,11 +163,13 @@
     }
 
     return {
+        dateTimeCandidates,
         dateTimeToTimestamp,
         formatDate,
         getOffsetMinutes,
         getTimezones,
         parseDateTime,
-        parseTimestamp
+        parseTimestamp,
+        timestampFromSeconds
     };
 });

@@ -1,3 +1,4 @@
+const privateTools = require('../data/private_tools.json');
 const fs = require('node:fs');
 const path = require('node:path');
 const games = require('../data/games.json');
@@ -94,6 +95,13 @@ function checkLocalAssetTags(relativeFile, html) {
 }
 
 function checkAnalytics(relativeFile, html) {
+    const toolId = relativeFile.match(/(?:^|\/)tools\/([^/]+)\/index\.html$/)?.[1];
+    if (privateTools.includes(toolId)) {
+        requirePattern(relativeFile, html, /data-codeglimpse-analytics-disabled/, 'missing private-tool analytics exclusion');
+        forbidPattern(relativeFile, html, /data-codeglimpse-analytics-config|data-(?:google|baidu|clarity)-id/i,
+            'private tool must not configure third-party analytics');
+        return;
+    }
     const configTag = html.match(/<script\b[^>]*data-codeglimpse-analytics-config[^>]*>/i)?.[0] ?? '';
     const configScript = configTag.match(/\bsrc=["']?(\/js\/analytics(?:\.min)?\.[a-f0-9]{64}\.js)/i)?.[1] ?? '';
     if (!configScript) {
@@ -171,7 +179,7 @@ function checkToolPrivacy(relativeFile) {
 
     requirePattern(relativeFile, html, /data-clarity-region=(?:["']?)tool(?:["']?)(?:\s|>)/i,
         'tool page is missing its Clarity region marker');
-    if (['jwt', 'password'].includes(toolId)) {
+    if (privateTools.includes(toolId)) {
         requirePattern(relativeFile, html, /<div\b[^>]*class=["'][^"']*\bclarity-mask\b[^"']*["'][^>]*data-clarity-mask=(?:["']?)true/i,
             'sensitive tool wrapper must be explicitly masked for Clarity');
     }

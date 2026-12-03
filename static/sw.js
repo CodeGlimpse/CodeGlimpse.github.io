@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'codeglimpse-v5';
+const CACHE_VERSION = 'codeglimpse-v6';
 const PRECACHE_URLS = [
     '/',
     '/en/',

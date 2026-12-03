@@ -171,6 +171,7 @@
         // hashchange listener receives it, while keeping the value in memory
         // for local-only restoration.
         windowObject.addEventListener?.('hashchange', () => redactShareHash(windowObject));
+        const privatePage = Boolean(documentObject.querySelector?.('[data-codeglimpse-analytics-disabled]'));
         const element = config || documentObject.querySelector?.('[data-codeglimpse-analytics-config]');
         const ids = {
             google: String(element?.getAttribute?.('data-google-id') || '').trim(),
@@ -179,7 +180,7 @@
         };
         const storage = getOptOutStorage(windowObject);
         const state = {
-            enabled: !isOptedOut(storage, windowObject),
+            enabled: !privatePage && !isOptedOut(storage, windowObject),
             optedOut: isOptedOut(storage, windowObject),
             storageAvailable: Boolean(storage),
             pageLocation: pageLocation(windowObject),

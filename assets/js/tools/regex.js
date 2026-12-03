@@ -135,11 +135,13 @@
         }).join('\n');
     }
 
+    let latestRun = 0;
     async function run() {
         if (!pattern.value) {
             ui.setStatus(status, 'error', t.required);
             return;
         }
+        const runId = ++latestRun;
         runButton.disabled = true;
         ui.setStatus(status, 'info', t.running);
         try {
@@ -149,6 +151,7 @@
                 pattern: pattern.value,
                 replacement: replacement.value
             });
+            if (runId !== latestRun) return;
             matchOutput.value = formatMatches(result.matches);
             replacementOutput.value = result.replacement;
             outputPanel.hidden = false;
@@ -156,16 +159,19 @@
             if (result.matches.length === 0) ui.setStatus(status, 'info', t.noMatches);
             else ui.setStatus(status, 'success', (result.truncated ? t.truncated : t.complete).replace('{count}', result.matches.length));
         } catch (error) {
+            if (runId !== latestRun) return;
             outputPanel.hidden = true;
             outputPanel.setAttribute('aria-hidden', 'true');
             ui.setStatus(status, 'error', error.code === 'TIMEOUT' ? t.timeout : `${t.failed}: ${error.message}`);
         } finally {
-            runButton.disabled = false;
+            if (runId === latestRun) runButton.disabled = false;
         }
     }
 
     runButton.addEventListener('click', run);
     document.getElementById('regex-clear').addEventListener('click', () => {
+        latestRun += 1;
+        runButton.disabled = false;
         pattern.value = '';
         input.value = '';
         replacement.value = '';

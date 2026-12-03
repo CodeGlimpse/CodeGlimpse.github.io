@@ -13,7 +13,7 @@ A Unix timestamp is a way to track time as a running total of seconds. This coun
 {{< tool id="time" >}}
 
 ### Examples and limits
-Timestamp `0` in UTC corresponds to `1970-01-01 00:00:00`. The tool distinguishes seconds from milliseconds and rejects invalid dates, non-numeric values, and unsafe integers; nonexistent local times during daylight-saving transitions are also rejected. Conversion stays in the browser.
+Timestamp `0` in UTC corresponds to `1970-01-01 00:00:00`. Choose seconds, milliseconds, or microseconds explicitly if the integer is ambiguous; Auto shows the detected unit. Nonexistent local times are rejected, and repeated local times during daylight-saving transitions offer both UTC instants. The date-time field shows whole seconds. Conversion stays in the browser.
 
 ### How to use
 

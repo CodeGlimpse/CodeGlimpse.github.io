@@ -1,3 +1,5 @@
+const { run } = require('./worker-task.js');
+
 (function () {
     const container = document.getElementById('tool-diff');
     if (!container) return;
@@ -5,13 +7,13 @@
     const t = lang === 'zh-cn' ? {
         left: '原始文本', right: '比较文本', leftPlaceholder: '粘贴原始内容...', rightPlaceholder: '粘贴要比较的内容...',
         compare: '开始对比', clear: '清空', ignoreSpace: '忽略空白差异', ignoreCase: '忽略大小写',
-        result: '差异结果', added: '新增', removed: '删除', unchanged: '未改变', required: '请填写两侧文本',
+        result: '差异结果', added: '新增', removed: '删除', unchanged: '未改变', required: '请至少填写一侧文本', running: '正在对比…', preview: '仅显示前 {shown}/{total} 行，复制或下载可获取完整结果。',
         complete: '对比完成', copied: '已复制', copyFailed: '复制失败，请手动复制', copy: '复制结果', download: '下载报告',
         noDiff: '两侧文本没有差异', error: '对比失败'
     } : {
         left: 'Original text', right: 'Compared text', leftPlaceholder: 'Paste the original content...', rightPlaceholder: 'Paste the content to compare...',
         compare: 'Compare', clear: 'Clear', ignoreSpace: 'Ignore whitespace', ignoreCase: 'Ignore case',
-        result: 'Diff result', added: 'Added', removed: 'Removed', unchanged: 'Unchanged', required: 'Fill in both text areas',
+        result: 'Diff result', added: 'Added', removed: 'Removed', unchanged: 'Unchanged', required: 'Fill in at least one text area', running: 'Comparing…', preview: 'Showing {shown} of {total} lines. Copy or download the full result.',
         complete: 'Comparison complete', copied: 'Copied', copyFailed: 'Copy failed; please copy manually', copy: 'Copy result', download: 'Download report',
         noDiff: 'The two texts are identical', error: 'Comparison failed'
     };
@@ -38,43 +40,71 @@
     const tool = container.querySelector('.tool-container');
     const ui = window.CodeGlimpseToolUi;
     let report = '';
+    let active = null;
+    const compareButton = document.getElementById('diff-compare');
 
-    function compare() {
-        if (!left.value.trim() || !right.value.trim()) {
+    function resetResult() {
+        active?.cancel();
+        active = null;
+        compareButton.disabled = false;
+        report = '';
+        output.replaceChildren();
+        summary.textContent = '';
+        outputPanel.hidden = true;
+        outputPanel.setAttribute('aria-hidden', 'true');
+        ui.setOutputState(tool, 'empty');
+    }
+
+    async function compare() {
+        resetResult();
+        if (left.value === '' && right.value === '') {
             ui.setStatus(status, 'error', t.required);
             return;
         }
+        const options = {
+            ignoreWhitespace: document.getElementById('diff-ignore-space').checked,
+            ignoreCase: document.getElementById('diff-ignore-case').checked
+        };
+        compareButton.disabled = true;
+        ui.setStatus(status, 'info', t.running);
+        const current = run(container.dataset.toolWorker, { left: left.value, right: right.value, options });
+        active = current;
         try {
-            const result = window.CodeGlimpseDiff.compare(left.value, right.value, {
-                ignoreWhitespace: document.getElementById('diff-ignore-space').checked,
-                ignoreCase: document.getElementById('diff-ignore-case').checked
-            });
-            output.replaceChildren();
-            result.lines.forEach((line) => {
+            const result = await current.promise;
+            if (current !== active) return;
+            const preview = result.lines.slice(0, 500);
+            const fragment = document.createDocumentFragment();
+            preview.forEach((line) => {
                 const item = document.createElement('li');
                 item.className = 'tool-diff-line tool-diff-line--' + line.type;
                 item.textContent = (line.type === 'added' ? '+ ' : line.type === 'removed' ? '- ' : '  ') + line.text;
-                output.appendChild(item);
+                fragment.appendChild(item);
             });
+            output.replaceChildren(fragment);
             summary.textContent = t.added + ': ' + result.added + ' · ' + t.removed + ': ' + result.removed + ' · ' + t.unchanged + ': ' + result.unchanged;
+            if (preview.length < result.lines.length) {
+                summary.textContent += ' · ' + t.preview.replace('{shown}', preview.length).replace('{total}', result.lines.length);
+            }
             report = result.lines.map((line) => (line.type === 'added' ? '+ ' : line.type === 'removed' ? '- ' : '  ') + line.text).join('\n');
             outputPanel.hidden = false;
             outputPanel.setAttribute('aria-hidden', 'false');
             ui.setOutputState(tool, 'ready');
             ui.setStatus(status, 'success', result.added || result.removed ? t.complete : t.noDiff);
         } catch (error) {
-            ui.setStatus(status, 'error', t.error + ': ' + error.message);
+            if (current === active) ui.setStatus(status, 'error', t.error + ': ' + error.message);
+        } finally {
+            if (current === active) {
+                active = null;
+                compareButton.disabled = false;
+            }
         }
     }
 
-    document.getElementById('diff-compare').addEventListener('click', compare);
+    compareButton.addEventListener('click', compare);
     document.getElementById('diff-clear').addEventListener('click', () => {
         left.value = '';
         right.value = '';
-        output.replaceChildren();
-        outputPanel.hidden = true;
-        outputPanel.setAttribute('aria-hidden', 'true');
-        ui.setOutputState(tool, 'empty');
+        resetResult();
         ui.setStatus(status, '', '');
         left.focus();
     });

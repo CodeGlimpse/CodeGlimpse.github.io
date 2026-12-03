@@ -1,7 +1,7 @@
 {{- $toolID := lower (.Get "id") -}}
 {{- $opts := dict "minify" hugo.IsProduction -}}
 {{- $worker := resources.Get (printf "js/tools/%s-worker.js" $toolID) -}}
-{{- $private := in (slice "jwt" "password" "image" "qrcode") $toolID -}}
+{{- $private := in .Site.Data.private_tools $toolID -}}
 <div class="tool-wrapper{{ if $private }} clarity-mask{{ end }}" id="tool-{{ $toolID }}" data-lang="{{ .Page.Language.Lang }}" data-clarity-region="tool"{{ if $private }} data-clarity-mask="true"{{ end }}{{ if in (slice "image" "qrcode") $toolID }} data-share-disabled="true"{{ end }}{{ with $worker }}{{ $built := . | js.Build $opts | fingerprint "sha256" }} data-tool-worker="{{ $built.RelPermalink }}"{{ end }}>
     <div class="tool-loader" role="status" aria-live="polite">
         {{ if eq .Page.Language.Lang "zh-cn" }}加载中...{{ else }}Loading...{{ end }}

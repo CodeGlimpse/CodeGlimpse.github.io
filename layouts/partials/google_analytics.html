@@ -4,6 +4,7 @@
 {{- $clarityProjectID := index $analytics "clarityID" | default "" -}}
 {{- $analyticsPrivacyScript := resources.Get "js/analytics-privacy.js" | resources.Minify | fingerprint "sha256" -}}
 {{- $analyticsScript := resources.Get "js/analytics.js" | resources.Minify | fingerprint "sha256" -}}
+{{- $isPrivateTool := and (eq .Section "tools") (in .Site.Data.private_tools (path.Base .Path)) -}}
 {{/*
   Policy B: providers load by default, while the visible bilingual notice and
   the privacy page explain the collection boundary. The local loader supports
@@ -11,7 +12,11 @@
 */}}
 <script type="text/javascript" src="{{ $analyticsPrivacyScript.RelPermalink }}" defer></script>
 <script type="text/javascript" src="{{ $analyticsScript.RelPermalink }}" defer
+    {{ if $isPrivateTool -}}
+    data-codeglimpse-analytics-disabled="private-tool"
+    {{- else -}}
     data-codeglimpse-analytics-config
     data-google-id="{{ $googleAnalyticsID }}"
     data-baidu-id="{{ $baiduAnalyticsID }}"
-    data-clarity-id="{{ $clarityProjectID }}"></script>
+    data-clarity-id="{{ $clarityProjectID }}"
+    {{- end }}></script>

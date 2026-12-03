@@ -141,10 +141,11 @@ h1, h2, h3 { font-family: inherit; font-weight: 800; }
   .editorial-case-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 }
 @media (max-width: 360px) {
-  .editorial-poster { padding-block: .75rem .8rem; }
-  .editorial-poster h1 { margin-block: .75rem; }
+  .editorial-poster { padding-block: .65rem .55rem; }
+  .editorial-poster h1 { margin-block: .5rem; }
   .editorial-chapter-nav { padding-block: .5rem; }
-  .editorial-section { padding-top: .9rem; }
+  .editorial-section { padding-top: .65rem; }
+  .editorial-chapter, .editorial-chapter:nth-child(even) { padding-top: .7rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

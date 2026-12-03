@@ -499,6 +499,84 @@ test.describe('online tools', () => {
         await expect(page.locator('#time-status')).toContainText('无效的输入格式');
     });
 
+    test('converts explicit timestamp units and lets users disambiguate DST', async ({ page }) => {
+        await page.goto('/en/tools/time/');
+        await page.locator('#converter-timezone').selectOption('UTC');
+        await page.locator('#timestamp-unit').selectOption('milliseconds');
+        await page.locator('#input-ts').fill('86400000');
+        await page.locator('#btn-to-dt').click();
+        await expect(page.locator('#input-dt')).toHaveValue('1970-01-02 00:00:00');
+        await page.locator('#timestamp-unit').selectOption('microseconds');
+        await page.locator('#converter-timezone').selectOption('America/New_York');
+        await page.locator('#input-dt').fill('2026-11-01 01:30:00');
+        await page.locator('#btn-to-ts').click();
+        await expect(page.locator('#input-ts')).toHaveValue('');
+        await expect(page.getByRole('button', { name: /Earlier: .*05:30:00 UTC/ })).toBeVisible();
+        await page.getByRole('button', { name: /Later: .*06:30:00 UTC/ }).click();
+        await expect(page.locator('#input-ts')).toHaveValue('1793514600000000');
+        await expect(page.locator('#time-choices')).toBeHidden();
+    });
+
+    test('ignores a regex worker result after clearing its input', async ({ page }) => {
+        await page.addInitScript(() => {
+            window.Worker = class {
+                terminate() {}
+                postMessage() {
+                    window.finishRegex = () => this.onmessage({
+                        data: { ok: true, result: { matches: [], replacement: 'OLD_RESULT' } }
+                    });
+                }
+            };
+        });
+        await page.goto('/en/tools/regex/');
+        await page.locator('#regex-pattern').fill('a');
+        await page.locator('#regex-input').fill('a');
+        await page.locator('#regex-run').click();
+        await page.locator('#regex-clear').click();
+        await page.evaluate(async () => {
+            window.finishRegex();
+            await new Promise(resolve => setTimeout(resolve, 0));
+        });
+        await expect(page.locator('#regex-output')).toBeHidden();
+        await expect(page.locator('#regex-replacement-output')).toHaveValue('');
+    });
+
+    test('handles an empty diff side and uses a worker on large inputs', async ({ page }) => {
+        await page.goto('/en/tools/diff/');
+        const workerEvent = page.waitForEvent('worker');
+        await page.locator('#diff-right').fill('new line');
+        await page.locator('#diff-compare').click();
+        expect((await workerEvent).url()).toMatch(/diff-worker\.[a-f0-9]{64}\.js$/);
+        await expect(page.locator('.tool-diff-line--added')).toHaveText('+ new line');
+        await page.locator('#diff-left').fill('old line');
+        await page.locator('#diff-right').fill('');
+        await page.locator('#diff-compare').click();
+        await expect(page.locator('.tool-diff-line--removed')).toHaveText('- old line');
+        await page.locator('#diff-left').fill(Array.from({ length: 700 }, (_, i) => 'old ' + i).join('\n'));
+        await page.locator('#diff-right').fill(Array.from({ length: 700 }, (_, i) => 'new ' + i).join('\n'));
+        await page.locator('#diff-compare').click();
+        await expect(page.locator('#diff-summary')).toContainText('Showing 500 of 1400 lines');
+        await expect(page.locator('.tool-diff-line')).toHaveCount(500);
+    });
+
+    test('sends no analytics requests on bilingual private tool pages', async ({ page }) => {
+        const requests = [];
+        page.on('request', request => {
+            if (ANALYTICS_URL.test(request.url())) requests.push(request.url());
+        });
+        for (const prefix of ['', '/en']) {
+            for (const id of ['jwt', 'password', 'image', 'qrcode']) {
+                await page.goto(`${prefix}/tools/${id}/`);
+                await expect(page.locator('script[data-codeglimpse-analytics-disabled]')).toHaveCount(1);
+                await expect(page.locator('script[data-codeglimpse-analytics-provider]')).toHaveCount(0);
+            }
+        }
+        expect(requests).toHaveLength(0);
+        await page.goto('/en/tools/json/');
+        await expect(page.locator('script[data-codeglimpse-analytics-provider]')).toHaveCount(3);
+        expect(requests).toHaveLength(3);
+    });
+
     test('encodes and decodes URL components in form mode', async ({ page }) => {
         await page.goto('/en/tools/url/');
 

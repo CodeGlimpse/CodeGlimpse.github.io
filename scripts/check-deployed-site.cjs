@@ -1,3 +1,4 @@
+const privateTools = require('../data/private_tools.json');
 const { TOOL_IDS, TOOL_REGISTRY } = require('./tool-registry.cjs');
 const games = require('../data/games.json');
 const { DEMO_REGISTRY } = require('./demo-registry.cjs');
@@ -69,7 +70,7 @@ for (const language of ['zh-cn', 'en']) {
 
 for (const check of checks) {
     if (check.html) {
-        check.analytics = true;
+        check.analytics = privateTools.includes(check.toolId) ? 'disabled' : true;
         check.provenance = true;
     }
 }
@@ -346,7 +347,12 @@ function validateResponse(check, status, body, pageUrl = null, options = {}) {
             if (/\/js\/games\//.test(body)) errors.push('catalog must not load game code');
         }
         if (check.analytics) {
-            if (!/data-codeglimpse-analytics-config/i.test(body)) {
+            if (check.analytics === 'disabled') {
+                if (!/data-codeglimpse-analytics-disabled/i.test(body)) errors.push('missing private-tool analytics exclusion');
+                if (/data-codeglimpse-analytics-config|data-(?:google|baidu|clarity)-id/i.test(body)) {
+                    errors.push('private tool must not configure third-party analytics');
+                }
+            } else if (!/data-codeglimpse-analytics-config/i.test(body)) {
                 errors.push('missing analytics configuration marker');
             }
             if (!/\/js\/analytics-privacy\.[^"']+\.js/i.test(body)) {

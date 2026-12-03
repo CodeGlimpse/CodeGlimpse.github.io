@@ -1,0 +1,28 @@
+{{- $language := .Language.Lang -}}
+{{- $site := .Site -}}
+<section class="tool-guides" aria-labelledby="tool-guides-title">
+    <header class="tool-guides-header">
+        <h2 id="tool-guides-title">{{ if eq $language "zh-cn" }}按任务选择工具{{ else }}Start with a task{{ end }}</h2>
+        <p>{{ if eq $language "zh-cn" }}展开任务查看步骤。请只粘贴脱敏样本，不要把真实凭据放到分享链接里。{{ else }}Open a guide for the steps. Use redacted samples and keep real credentials out of share links.{{ end }}</p>
+    </header>
+    <div class="tool-guides-grid">
+        {{ range $site.Data.tool_guides }}
+        <details class="tool-guide" data-tool-guide="{{ .id }}">
+            <summary>{{ index .title $language }}</summary>
+            <div class="tool-guide-body">
+                <p>{{ index .description $language }}</p>
+                <ol>
+                    {{ range .steps }}
+                    {{ $step := . }}
+                    {{ with $site.GetPage (printf "/tools/%s" .tool) }}
+                    <li><a href="{{ .RelPermalink }}">{{ .Title }}</a><span>{{ index $step.text $language }}</span></li>
+                    {{ else }}
+                    {{ errorf "Tool quick guide references missing tool %q in %q" $step.tool $language }}
+                    {{ end }}
+                    {{ end }}
+                </ol>
+            </div>
+        </details>
+        {{ end }}
+    </div>
+</section>

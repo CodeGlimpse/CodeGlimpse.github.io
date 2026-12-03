@@ -1,0 +1,32 @@
+[
+  {
+    "id": "check-api-payload",
+    "title": { "zh-cn": "排查 API 响应", "en": "Check an API response" },
+    "description": { "zh-cn": "先确认 JSON 是否有效，再定位想看的字段。", "en": "Validate the JSON, then inspect only the fields you need." },
+    "steps": [
+      { "tool": "json", "text": { "zh-cn": "验证响应正文是否为合法 JSON，并格式化便于阅读。", "en": "Validate the response body and format it for reading." } },
+      { "tool": "jsonpath", "text": { "zh-cn": "用 JSONPath 单独查看目标字段或数组。", "en": "Use JSONPath to isolate the field or array you want to inspect." } },
+      { "tool": "diff", "text": { "zh-cn": "将两次响应中的同一字段放在两侧，查看变化。", "en": "Compare the same field from two responses to see what changed." } }
+    ]
+  },
+  {
+    "id": "compare-config",
+    "title": { "zh-cn": "比较部署前后的配置", "en": "Compare deployment configs" },
+    "description": { "zh-cn": "把 YAML 转成便于对比的文本，检查新增、删除和改动。", "en": "Turn YAML into comparable text and inspect additions, removals, and edits." },
+    "steps": [
+      { "tool": "yaml", "text": { "zh-cn": "分别验证两份 YAML，然后转成 JSON。", "en": "Validate each YAML file and convert it to JSON." } },
+      { "tool": "json", "text": { "zh-cn": "用相同缩进格式化两份 JSON；注意键顺序变化也可能显示为差异。", "en": "Format both JSON documents with the same indentation. A different key order can still show up as a change." } },
+      { "tool": "diff", "text": { "zh-cn": "把旧配置放左侧、新配置放右侧，再下载差异报告。", "en": "Put the old config on the left and the new one on the right, then download the diff." } }
+    ]
+  },
+  {
+    "id": "align-incident-times",
+    "title": { "zh-cn": "对齐故障日志时间", "en": "Align incident timestamps" },
+    "description": { "zh-cn": "找出日志里的时间字段，统一换算成 UTC。", "en": "Find timestamp fields in logs and convert them to UTC." },
+    "steps": [
+      { "tool": "regex", "text": { "zh-cn": "从脱敏的日志片段里筛出时间字段。", "en": "Filter out the timestamp fields from a redacted log snippet." } },
+      { "tool": "time", "text": { "zh-cn": "选择明确的秒、毫秒或微秒单位，并将显示时区设为 UTC。", "en": "Select the right unit, seconds, milliseconds, or microseconds, and set the display zone to UTC." } },
+      { "tool": "text", "text": { "zh-cn": "将记录整理为「UTC 时间 + 事件」，清理各行首尾空白。", "en": "Put each UTC time and its event on one line, then trim leading and trailing whitespace." } }
+    ]
+  }
+]

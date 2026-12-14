@@ -1,0 +1,29 @@
+.project-brief {
+    border: 1px solid var(--content-border-color);
+    border-radius: var(--card-border-radius);
+    margin-block: 2.6rem;
+    padding: clamp(1.4rem, 4vw, 2.4rem);
+    background: var(--card-background);
+    color: var(--card-text-color-main);
+}
+.project-brief h2:first-child { margin-block-start: 0; }
+.project-brief-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.project-brief label { display: block; font-weight: 650; }
+.project-brief :is(textarea, select, button) {
+    box-sizing: border-box;
+    background: var(--content-bg);
+    border: 1px solid var(--card-text-color-secondary);
+    border-radius: .6rem;
+    color: var(--content-color);
+    font: inherit;
+    padding: .75rem 1rem;
+}
+.project-brief :is(textarea, select) { display: block; width: 100%; margin-block-start: .45rem; }
+.project-brief textarea { resize: vertical; font-weight: 400; }
+.project-brief-actions { display: flex; gap: .8rem; flex-wrap: wrap; margin-block-start: 1.5rem; }
+.project-brief button { min-height: 44px; cursor: pointer; font-weight: 700; }
+.project-brief button:hover { text-decoration: underline; }
+.project-brief :is(textarea, select, button):focus-visible { outline: 3px solid var(--accent-color); outline-offset: 2px; }
+.project-brief [role="status"]:empty { margin: 0; }
+.project-brief[hidden], .project-brief [hidden] { display: none; }
+@media (max-width: 640px) { .project-brief-fields { grid-template-columns: minmax(0, 1fr); } }

@@ -1,0 +1,39 @@
+{{- $en := eq .Page.Language.Lang "en" -}}
+<section class="project-brief" aria-labelledby="project-brief-title" data-project-brief hidden
+    data-title="{{ if $en }}Project brief{{ else }}项目初步需求{{ end }}"
+    data-preview-message="{{ if $en }}Draft ready to review.{{ else }}简报已生成，请先核对。{{ end }}"
+    data-copy-message="{{ if $en }}Brief copied. Nothing has been sent.{{ else }}已复制简报，尚未发送。{{ end }}"
+    data-copy-failed="{{ if $en }}Clipboard unavailable. The text is selected for manual copying.{{ else }}无法访问剪贴板。已选中文字，可手动复制。{{ end }}"
+    data-clear-message="{{ if $en }}Draft cleared.{{ else }}已清空草稿。{{ end }}">
+    <h2 id="project-brief-title">{{ if $en }}Make a copyable brief{{ else }}生成可复制的简报{{ end }}</h2>
+    <p id="project-brief-privacy">{{ if $en }}This builder does not save or send entries. This page does not load analytics. Use synthetic examples, not confidential information.{{ else }}简报工具不保存、不发送输入；本页不加载统计脚本。请用虚构示例，不要填机密信息。{{ end }}</p>
+    <div class="project-brief-fields" role="group" aria-describedby="project-brief-privacy" aria-label="{{ if $en }}Project details{{ else }}项目详情{{ end }}">
+        <label>{{ if $en }}Project type{{ else }}项目类型{{ end }}
+            <select data-brief-field data-label="{{ if $en }}Project type{{ else }}项目类型{{ end }}">
+                <option>{{ if $en }}Not decided{{ else }}暂未确定{{ end }}</option>
+                <option>{{ if $en }}Bilingual website{{ else }}双语网站{{ end }}</option>
+                <option>{{ if $en }}Browser utility{{ else }}浏览器小工具{{ end }}</option>
+                <option>{{ if $en }}Technical runbook{{ else }}安装与排障手册{{ end }}</option>
+            </select>
+        </label>
+        {{- $labels := cond $en (slice "Goal" "Current process" "First version" "Constraints (optional)") (slice "目标" "现状" "首版范围与验收方式" "限制（选填）") -}}
+        {{ range $labels }}
+        <label>{{ . }}
+            <textarea rows="2" maxlength="360" autocomplete="off" data-brief-field data-label="{{ . }}"></textarea>
+        </label>
+        {{ end }}
+    </div>
+    <div class="project-brief-actions">
+        <button type="button" data-brief-preview>{{ if $en }}Preview brief{{ else }}预览简报{{ end }}</button>
+        <button type="button" data-brief-copy hidden>{{ if $en }}Copy brief{{ else }}复制简报{{ end }}</button>
+        <button type="button" data-brief-clear>{{ if $en }}Clear brief{{ else }}清空简报{{ end }}</button>
+    </div>
+    <p role="status" data-brief-status></p>
+    <div data-brief-result hidden>
+        <label>{{ if $en }}Your draft{{ else }}简报草稿{{ end }}
+            <textarea rows="10" readonly data-brief-output></textarea>
+        </label>
+    </div>
+</section>
+{{- $js := resources.Get "js/project-brief.js" | resources.Minify | fingerprint "sha256" -}}
+<script src="{{ $js.RelPermalink }}" defer></script>

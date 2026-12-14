@@ -1,3 +1,4 @@
+{{- if not .Params.disableAnalytics -}}
 {{- $analytics := .Site.Params.analytics | default (dict) -}}
 {{- $googleAnalyticsID := index $analytics "googleID" | default "" -}}
 {{- $baiduAnalyticsID := index $analytics "baiduID" | default "" -}}
@@ -15,3 +16,5 @@
     data-google-id="{{ $googleAnalyticsID }}"
     data-baidu-id="{{ $baiduAnalyticsID }}"
     data-clarity-id="{{ $clarityProjectID }}"></script>
+
+{{- end -}}

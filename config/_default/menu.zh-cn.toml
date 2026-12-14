@@ -18,7 +18,7 @@
     identifier = "links"
     name = "链接"
     url = "/links/"
-    weight = 9
+    weight = 10
     [main.params]
         icon = "link"
 
@@ -34,7 +34,7 @@
     identifier = "privacy"
     name = "隐私"
     url = "/privacy/"
-    weight = 10
+    weight = 11
     [main.params]
         icon = "link"
 
@@ -50,7 +50,7 @@
     identifier = "about"
     name = "关于"
     url = "/about/"
-    weight = 8
+    weight = 9
     [main.params]
         icon = "link"
 
@@ -61,6 +61,14 @@
     weight = 7
     [main.params]
         icon = "photo"
+
+[[main]]
+    identifier = "work-with-me"
+    name = "项目合作"
+    url = "/work-with-me/"
+    weight = 8
+    [main.params]
+        icon = "mail"
 
 [[social]]
     identifier = "rss"

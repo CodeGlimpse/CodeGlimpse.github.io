@@ -4,6 +4,7 @@
     <p class="demos-eyebrow">{{ if eq .Language.Lang "en" }}Website examples{{ else }}网站样例{{ end }}</p>
     <h1>{{ .Title }}</h1>
     <p>{{ .Description }}</p>
+    <p><a href="{{ "work-with-me/" | relLangURL }}">{{ if eq .Language.Lang "en" }}See collaboration options and prepare a brief{{ else }}了解项目合作与需求简报{{ end }}</a></p>
 </header>
 <section class="demos-grid" aria-label="{{ .Title }}">
     {{ $language := .Language.Lang }}

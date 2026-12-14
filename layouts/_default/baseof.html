@@ -32,6 +32,7 @@
         </div>
         {{ partial "footer/include.html" . }}
         {{ if .IsHome }}{{ partial "navigation/mobile-home.html" . }}{{ end }}
+        {{ if not .Params.disableAnalytics }}
         <aside id="codeglimpse-privacy-notice" class="codeglimpse-privacy-notice" role="region"
             aria-labelledby="codeglimpse-privacy-notice-title" data-notice-version="1">
             <div class="codeglimpse-privacy-notice__content">
@@ -58,5 +59,6 @@
                 </div>
             </div>
         </aside>
+        {{ end }}
     </body>
 </html>

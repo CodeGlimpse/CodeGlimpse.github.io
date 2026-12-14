@@ -17,3 +17,5 @@ comments: false
 ---
 
 Here are several ways to contact me. Welcome to communicate and exchange ideas with me!
+
+For a website, tool, or documentation project, [prepare a project brief](/en/work-with-me/) before getting in touch by email.

@@ -32,4 +32,6 @@ Examples show an approach; they are not client case studies. This page doesn't q
 
 Use those four prompts in an email, or copy the brief into your own email draft. Review what you intend to send first. Don't include passwords, tokens, real customer data, or internal logs.
 
+Email: [libochen@codeglimpse.top](mailto:libochen@codeglimpse.top). Open it in your email app or copy the address into webmail. The link doesn’t add your draft or send anything.
+
 [See contact options](/en/links/)

@@ -16,6 +16,11 @@
     const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
     const own = (value, key) => object(value) && Object.hasOwn(value, key) ? value[key] : undefined;
 
+    function isResponseEvent(value) {
+        const type = own(value, 'type');
+        return typeof type === 'string' && (type.startsWith('response.') || type === 'error');
+    }
+
     function bound(input) {
         if (typeof input !== 'string') return 'invalid-shape';
         if (input.length > MAX_BYTES || new TextEncoder().encode(input).length > MAX_BYTES) return 'too-large';
@@ -37,6 +42,9 @@
             return { status: 'invalid-json', effort: 'not-shown' };
         }
         if (!object(value)) return { status: 'invalid-shape', effort: 'not-shown' };
+        if (own(value, 'object') === 'response' || isResponseEvent(value)) {
+            return { status: 'response-not-request', effort: 'not-shown' };
+        }
         return { status: 'observed', effort: effort(own(own(value, 'reasoning'), 'effort')) };
     }
 
@@ -192,13 +200,12 @@
 
         const captured = collect();
         if (own(value, 'object') === 'response') return captured.finish(captured.noteSnapshot(value));
-        if (typeof own(value, 'type') === 'string'
-            && (value.type.startsWith('response.') || value.type === 'error')) {
+        if (isResponseEvent(value)) {
             captured.noteEvent(value);
             return captured.finish();
         }
         return report('invalid-shape');
     }
 
-    return Object.freeze({ inspectResponse, readRequest, MAX_BYTES, MAX_LINES, MAX_TOKENS });
+    return Object.freeze({ inspectResponse, readRequest, inputLimitError: bound, MAX_BYTES, MAX_LINES, MAX_TOKENS });
 });

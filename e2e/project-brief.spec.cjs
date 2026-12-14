@@ -17,6 +17,10 @@ for (const [prefix, link, headline, checklist, contact] of [
             await expect(page.locator('[data-codeglimpse-analytics-config], #codeglimpse-privacy-notice')).toHaveCount(0);
             await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute('href', /\/en\/work-with-me\/$/);
             await expect(page.locator('link[rel="alternate"][hreflang="zh-cn"]')).toHaveAttribute('href', /^https?:\/\/[^/]+\/work-with-me\/$/);
+            const directMail = page.getByRole('link', { name: 'libochen@codeglimpse.top', exact: true });
+            await expect(directMail).toBeVisible();
+            await expect(directMail).toHaveAttribute('href', 'mailto:libochen@codeglimpse.top');
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
             await page.getByRole('link', { name: contact }).click();
             await expect(page).toHaveURL(new RegExp(`${prefix}/links/$`));
             await expect(page.locator('main a[href="mailto:libochen@codeglimpse.top"]').first()).toBeVisible();
@@ -50,6 +54,8 @@ test('review, edit and clear leave entered text out of URL, storage and network'
     await box.getByLabel('Current process').fill('Compare fake records manually');
     await expect(output).toHaveValue(/Current process: Compare fake records manually/);
     await expect(page).toHaveURL(initialURL);
+    const directMail = page.getByRole('link', { name: 'libochen@codeglimpse.top', exact: true });
+    await expect(directMail).toHaveAttribute('href', 'mailto:libochen@codeglimpse.top');
     const storage = await page.evaluate(() => JSON.stringify([Object.entries(window.localStorage), Object.entries(window.sessionStorage)]));
     expect(storage).not.toContain(marker);
     expect(requests.filter((r) => r.method !== 'GET' || `${r.url} ${r.body}`.includes(marker) || /googletagmanager\.com|hm\.baidu\.com|clarity\.ms/.test(r.url))).toEqual([]);

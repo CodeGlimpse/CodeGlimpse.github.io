@@ -48,7 +48,7 @@ test('builds every registered demo inside the merged output directory and URL pr
     const args = ['--destination', output, '--baseURL', 'https://preview.example.test/review'];
     assert.equal(buildSite(args, environment, fake.run), 0);
     assert.equal(fake.calls.length, 2 + DEMO_REGISTRY.length);
-    assert.deepEqual(fake.calls[0].args, ['config', '--format', 'json', ...args]);
+    assert.deepEqual(fake.calls[0].args, ['config', '--format', 'json', '--quiet', ...args]);
     assert.deepEqual(fake.calls[1].args, ['--cleanDestinationDir', '--minify', '--gc', ...args]);
     for (const [index, demo] of DEMO_REGISTRY.entries()) {
         const call = fake.calls[index + 2];
@@ -60,6 +60,26 @@ test('builds every registered demo inside the merged output directory and URL pr
         const templates = JSON.parse(call.options.env.HUGO_PARAMS_DEMOTEMPLATES);
         assert.deepEqual(templates.map(item => item.url), demo.siblings.map(item => `/review/${item.path}`));
     }
+});
+
+test('rejects a genuinely malformed configuration without starting any builds', () => {
+    const calls = [];
+    function run(command, args) {
+        calls.push({ command, args });
+        return { status: 0, stdout: '{"baseurl":' };
+    }
+    assert.throws(() => buildSite([], environment, run), SyntaxError);
+    assert.deepEqual(calls, [{ command: 'hugo', args: ['config', '--format', 'json', '--quiet'] }]);
+});
+
+test('explains how to see diagnostics when quiet mode hides an error', () => {
+    const calls = [];
+    function run(command, args) {
+        calls.push({ command, args });
+        return { status: 1, stderr: '  ' };
+    }
+    assert.throws(() => buildSite([], environment, run), /exit status 1.*hugo config --format json/);
+    assert.equal(calls.length, 1);
 });
 
 test('uses Hugo-resolved environment and config values without CLI overrides', () => {

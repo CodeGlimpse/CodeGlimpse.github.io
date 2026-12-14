@@ -1,8 +1,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const games = require('../data/games.json');
+const { TOOL_REGISTRY } = require('./tool-registry.cjs');
 const { DEMO_REGISTRY } = require('./demo-registry.cjs');
-const { createDemoChecks, findTag, normalizeBaseUrl, validateDemoCatalog, validateResponse } = require('./check-deployed-site.cjs');
+const { createDemoChecks, findTag, normalizeBaseUrl, validateDemoCatalog, validateLocalCaptureMarkup, validateResponse } = require('./check-deployed-site.cjs');
 
 const projectRoot = path.resolve(__dirname, '..');
 const contentRoot = path.join(projectRoot, 'content');
@@ -168,6 +169,12 @@ function checkToolPrivacy(relativeFile) {
     const html = readOutput(relativeFile);
     const toolId = relativeFile.match(/(?:^|\/)tools\/([^/]+)\/index\.html$/)?.[1] ?? '';
     if (!toolId || !html) return;
+
+    if (TOOL_REGISTRY[toolId]?.localCapture) {
+        for (const error of validateLocalCaptureMarkup(html, toolId)) errors.push(relativeFile + ': ' + error);
+        for (const asset of html.matchAll(/\/js\/tools\/responses-events(?:-core)?\.[a-f0-9]{64}\.js/g)) requireFile(asset[0].slice(1));
+        return;
+    }
 
     requirePattern(relativeFile, html, /data-clarity-region=(?:["']?)tool(?:["']?)(?:\s|>)/i,
         'tool page is missing its Clarity region marker');
@@ -367,8 +374,11 @@ if (!fs.existsSync(outputRoot)) {
         checkSourceMarker(relativeFile, html);
         checkImagesHaveAlt(relativeFile, html);
         checkLocalAssetTags(relativeFile, html);
-        checkAnalytics(relativeFile, html);
-        checkPrivacyMarkup(relativeFile, html);
+        const id = relativeFile.match(/(?:^|\/)tools\/([^/]+)\/index\.html$/)?.[1];
+        if (!TOOL_REGISTRY[id]?.localCapture) {
+            checkAnalytics(relativeFile, html);
+            checkPrivacyMarkup(relativeFile, html);
+        }
     }
     let demoBaseURL = normalizeBaseUrl('https://demo.invalid/');
     try {

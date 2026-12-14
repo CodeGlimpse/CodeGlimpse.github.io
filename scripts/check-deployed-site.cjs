@@ -69,7 +69,7 @@ for (const language of ['zh-cn', 'en']) {
 
 for (const check of checks) {
     if (check.html) {
-        check.analytics = true;
+        check.analytics = !TOOL_REGISTRY[check.toolId]?.localCapture;
         check.provenance = true;
     }
 }
@@ -219,6 +219,24 @@ function collectLocalLinkUrls(pageUrl, body) {
     return [...links];
 }
 
+function validateLocalCaptureMarkup(body, toolId) {
+    const errors = [];
+    const capture = findTag(body, 'div', attributes => attributes.id === 'tool-' + toolId);
+    if (!capture || !Object.hasOwn(capture, 'data-responses-inspector')) errors.push('missing standalone capture inspector');
+
+    const scripts = extractTags(body, 'script').map(extractAttributes);
+    for (const asset of [toolId, toolId + '-core']) {
+        const path = new RegExp('^/js/tools/' + asset + '\\.[a-f0-9]{64}\\.js$');
+        if (!scripts.some(script => path.test(script.src || ''))) errors.push('missing fingerprinted local capture asset: ' + asset);
+    }
+    if (scripts.some(script => /^(?:https?:)?\/\//i.test(script.src || ''))) errors.push('capture page must not load external scripts');
+    if (/data-codeglimpse-analytics-(?:config|provider)|codeglimpse-privacy-notice|data-feedback-|\/js\/(?:analytics(?:-privacy)?|privacy-notice|workspace|offline)\.|\/js\/tools\/(?:clipboard|tool-ui|share)\./i.test(body)) {
+        errors.push('capture page must not load analytics, storage, or sharing controls');
+    }
+    if (/<form\b/i.test(body)) errors.push('capture page must not submit pasted input through a form');
+    return errors;
+}
+
 function validateResponse(check, status, body, pageUrl = null, options = {}) {
     const errors = [];
     if (status !== check.status) {
@@ -288,6 +306,7 @@ function validateResponse(check, status, body, pageUrl = null, options = {}) {
     }
 
     if (check.html && status === check.status) {
+        const localCapture = TOOL_REGISTRY[check.toolId]?.localCapture;
         if (!/<html\b/i.test(body)) errors.push('expected an HTML document');
         if (!/<main\b/i.test(body)) errors.push('missing main landmark');
         const html = findTag(body, 'html', () => true);
@@ -315,7 +334,9 @@ function validateResponse(check, status, body, pageUrl = null, options = {}) {
         if (check.toolId && !new RegExp(`/js/tools/${check.toolId}\\.[^"']+\\.js`, 'i').test(body)) {
             errors.push(`missing tool script: ${check.toolId}`);
         }
-        if (check.toolId) {
+        if (localCapture) {
+            errors.push(...validateLocalCaptureMarkup(body, check.toolId));
+        } else if (check.toolId) {
             const requiredAssets = [check.toolId, 'clipboard', 'tool-ui', 'share'];
             const spec = TOOL_REGISTRY[check.toolId];
             if (spec?.worker) {
@@ -345,7 +366,7 @@ function validateResponse(check, status, body, pageUrl = null, options = {}) {
             if (!findTag(body, 'script', attributes => /^\/js\/game-catalog\.[a-f0-9]{64}\.js$/.test(attributes.src || ''))) errors.push('missing local game search script');
             if (/\/js\/games\//.test(body)) errors.push('catalog must not load game code');
         }
-        if (check.analytics) {
+        if (check.analytics && !localCapture) {
             if (!/data-codeglimpse-analytics-config/i.test(body)) {
                 errors.push('missing analytics configuration marker');
             }
@@ -369,7 +390,7 @@ function validateResponse(check, status, body, pageUrl = null, options = {}) {
         }
         if (!/<link\b[^>]*rel=(?:["']stylesheet["']|stylesheet)/i.test(body)) errors.push('missing stylesheet');
         if (!/\/js\/toast\.[^"']+\.js/i.test(body)) errors.push('missing global toast script');
-        if (!/\/js\/workspace\.[^"']+\.js/i.test(body)) errors.push('missing local workspace script');
+        if (!localCapture && !/\/js\/workspace\.[^"']+\.js/i.test(body)) errors.push('missing local workspace script');
         if (/\/js\/pwa\.[^"']+\.js|manifest\.webmanifest|codeglimpse-install/i.test(body)) {
             errors.push('legacy PWA install artifact is still present');
         }
@@ -466,5 +487,6 @@ module.exports = {
     findTag,
     normalizeBaseUrl,
     validateDemoCatalog,
+    validateLocalCaptureMarkup,
     validateResponse,
 };

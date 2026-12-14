@@ -24,6 +24,10 @@ const TOOL_REGISTRY = Object.freeze({
     password: tool('password.js', 'password-core.js', 'security', ['password', '密码', 'random'], ['uuid', 'sha']),
     qrcode: tool('qrcode.js', 'qrcode-core.js', 'encoding', ['qrcode', '二维码', 'qr', 'encode', 'decode'], ['image', 'url'], 'qrcode-worker.js'),
     regex: tool('regex.js', 'regex-core.js', 'text', ['regex', 'regexp', '正则'], ['diff', 'text']),
+    'responses-events': Object.freeze({
+        ...tool('responses-events.js', 'responses-events-core.js', 'development', ['Responses API', 'SSE', 'event stream', '推理强度'], ['json', 'diff']),
+        localCapture: true,
+    }),
     sha: tool('sha.js', 'sha-core.js', 'security', ['sha', 'hash', '哈希'], ['md5', 'password']),
     sql: tool('sql.js', 'sql-core.js', 'development', ['sql', 'database', '数据库', 'format'], ['json', 'diff']),
     text: tool('text.js', 'text-core.js', 'text', ['text', '文本', 'statistics'], ['diff', 'markdown']),

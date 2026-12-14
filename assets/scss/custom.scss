@@ -206,3 +206,58 @@
         text-align: center;
     }
 }
+
+.responses-inspector {
+    background: var(--card-background);
+    border: 1px solid var(--card-separator-color);
+    border-radius: 0.8rem;
+    padding: 1.25rem;
+    min-width: 0;
+
+    label, summary {
+        display: block;
+        font-weight: 600;
+        margin-block: 0.55rem;
+    }
+
+    summary {
+        display: revert;
+        cursor: pointer;
+    }
+
+    textarea, select, button {
+        font: inherit;
+        color: var(--card-text-color-main);
+        background: var(--body-background);
+        border: 1px solid currentColor;
+        border-radius: 0.35rem;
+        padding: 0.45rem 0.65rem;
+        max-width: 100%;
+    }
+
+    textarea, select {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    textarea {
+        resize: vertical;
+        overflow-wrap: anywhere;
+    }
+
+    textarea:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
+
+    .responses-inspector__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+    }
+
+    dt { font-weight: 600; }
+    dd { margin-inline-start: 0; }
+}

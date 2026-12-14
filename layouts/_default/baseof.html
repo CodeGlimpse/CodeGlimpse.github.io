@@ -1,3 +1,4 @@
+{{- $localCapture := partial "tools/is-local-capture.html" . -}}
 <!DOCTYPE html>
 <html lang="{{ .Language.Lang }}" dir="{{ default `ltr` .Language.LanguageDirection }}">
     <head>
@@ -5,8 +6,10 @@
         {{- block "head" . -}}{{ end }}
         {{- $toastScript := resources.Get "js/toast.js" | resources.Minify | fingerprint "sha256" -}}
         <script type="text/javascript" src="{{ $toastScript.RelPermalink }}" defer></script>
+        {{ if not $localCapture }}
         {{- $workspaceScript := resources.Get "js/workspace.js" | resources.Minify | fingerprint "sha256" -}}
         <script type="text/javascript" src="{{ $workspaceScript.RelPermalink }}" defer></script>
+        {{ end }}
     </head>
     <body class="{{ block `body-class` . }}{{ end }}{{ if .IsHome }} has-mobile-home-nav{{ end }}">
         {{- partial "head/colorScheme" . -}}
@@ -32,7 +35,7 @@
         </div>
         {{ partial "footer/include.html" . }}
         {{ if .IsHome }}{{ partial "navigation/mobile-home.html" . }}{{ end }}
-        {{ if not .Params.disableAnalytics }}
+        {{ if and (not $localCapture) (not .Params.disableAnalytics) }}
         <aside id="codeglimpse-privacy-notice" class="codeglimpse-privacy-notice" role="region"
             aria-labelledby="codeglimpse-privacy-notice-title" data-notice-version="1">
             <div class="codeglimpse-privacy-notice__content">

@@ -234,3 +234,45 @@ test('reports invalid status and JSON payloads', () => {
     );
     assert.match(jsonErrors[0], /^invalid JSON:/);
 });
+
+test('local capture checking is route-bound and rejects unnecessary form, analytics, and sharing markup', () => {
+    const hash = 'a'.repeat(64);
+    const prefix = 'https://example.com';
+    const captures = checker.checks.filter(check => check.toolId === 'responses-events');
+    assert.deepEqual(captures.map(check => [check.path, check.analytics]), [
+        ['/tools/responses-events/', false],
+        ['/en/tools/responses-events/', false],
+    ]);
+    assert.equal(checker.checks.find(check => check.path === '/tools/json/').analytics, true);
+
+    for (const check of captures) {
+        const url = prefix + check.path;
+        const markup = [
+            '<html lang="' + check.language + '"><head><title>Inspector</title><meta name="description" content="tool">',
+            '<meta name="codeglimpse-source" content="' + 'a'.repeat(40) + '">',
+            '<link rel="canonical" href="' + url + '">',
+            '<link rel="alternate" hreflang="zh-cn" href="/tools/responses-events/">',
+            '<link rel="alternate" hreflang="en" href="/en/tools/responses-events/">',
+            '<link rel="alternate" hreflang="x-default" href="/tools/responses-events/">',
+            '<link rel="stylesheet" href="/style.css"></head><body><main>',
+            '<div id="tool-responses-events" data-responses-inspector></div>',
+            '<script src="/js/tools/responses-events.' + hash + '.js"></script>',
+            '<script src="/js/tools/responses-events-core.' + hash + '.js"></script>',
+            '<script src="/js/toast.abc.js"></script>',
+        ].join('');
+        assert.deepEqual(checker.validateResponse(check, 200, markup, url), []);
+        assert.ok(checker.validateResponse(check, 200, markup + '<form></form>', url)
+            .includes('capture page must not submit pasted input through a form'));
+        for (const suffix of [
+            '<script data-codeglimpse-analytics-config src="/js/analytics.abc.js"></script>',
+            '<script src="/js/tools/share.abc.js"></script>',
+            '<script src="/js/workspace.abc.js"></script>',
+            '<div id="codeglimpse-privacy-notice"></div>',
+        ]) assert.ok(checker.validateResponse(check, 200, markup + suffix, url)
+            .includes('capture page must not load analytics, storage, or sharing controls'));
+        assert.ok(checker.validateResponse(check, 200, markup + '<script src="//example.test/tool.js"></script>', url)
+            .includes('capture page must not load external scripts'));
+        assert.ok(checker.validateResponse(check, 200, markup.replace('responses-events-core.' + hash, 'responses-events-core.unknown'), url)
+            .includes('missing fingerprinted local capture asset: responses-events-core'));
+    }
+});

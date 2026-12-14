@@ -1,4 +1,7 @@
 {{- $toolID := lower (.Get "id") -}}
+{{- if eq $toolID "responses-events" -}}
+    {{- partial "tools/responses-events.html" . -}}
+{{- else -}}
 {{- $opts := dict "minify" hugo.IsProduction -}}
 {{- $worker := resources.Get (printf "js/tools/%s-worker.js" $toolID) -}}
 {{- $private := in (slice "jwt" "password" "image" "qrcode") $toolID -}}
@@ -24,3 +27,4 @@
 <script src="{{ $js.RelPermalink }}" defer></script>
 {{ $share := resources.Get "js/tools/share.js" | js.Build $opts | fingerprint "sha256" }}
 <script src="{{ $share.RelPermalink }}" defer></script>
+{{- end -}}

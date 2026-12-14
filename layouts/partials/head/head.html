@@ -24,5 +24,7 @@
     <link rel="shortcut icon" href="{{ . | relURL }}" />
 {{ end }}
 
-{{- partial "google_analytics.html" . -}}
+{{- if not (partial "tools/is-local-capture.html" .) -}}
+    {{- partial "google_analytics.html" . -}}
+{{- end -}}
 {{- partial "head/custom.html" . -}}

@@ -1,0 +1,47 @@
+{{- $zh := eq .Page.Language.Lang "zh-cn" -}}
+<div id="tool-responses-events" class="responses-inspector" data-responses-inspector
+    data-lang="{{ .Page.Language.Lang }}" hidden>
+    <label for="responses-events-mode">{{ if $zh }}响应记录格式{{ else }}Response capture format{{ end }}</label>
+    <select id="responses-events-mode" data-response-mode>
+        <option value="sse">{{ if $zh }}SSE 事件流{{ else }}SSE stream{{ end }}</option>
+        <option value="json">{{ if $zh }}一个 Responses JSON 对象{{ else }}One Responses JSON object{{ end }}</option>
+    </select>
+
+    <label for="responses-events-input">{{ if $zh }}脱敏后的响应记录{{ else }}Redacted response capture{{ end }}</label>
+    <textarea id="responses-events-input" rows="8" maxlength="65536" autocomplete="off" autocapitalize="off"
+        autocorrect="off" spellcheck="false" aria-describedby="responses-privacy" data-response-input></textarea>
+
+    <details>
+        <summary>{{ if $zh }}另外检查请求 JSON（选填）{{ else }}Check separate request JSON (optional){{ end }}</summary>
+        <label for="responses-events-request">{{ if $zh }}脱敏后的请求 JSON{{ else }}Redacted request JSON{{ end }}</label>
+        <textarea id="responses-events-request" rows="3" maxlength="65536" autocomplete="off" autocapitalize="off"
+            autocorrect="off" spellcheck="false" aria-describedby="responses-privacy" data-request-input></textarea>
+    </details>
+
+    <p id="responses-privacy">{{ if $zh }}请只使用已脱敏的样本，不要粘贴密钥、请求头、个人资料或完整生产日志。每个输入最多 64 KiB、2,048 行。{{ else }}Use redacted samples only. Do not paste keys, request headers, personal data, or full production logs. Limit: 64 KiB and 2,048 lines per input.{{ end }}</p>
+    <div class="responses-inspector__actions">
+        <button type="button" data-response-run>{{ if $zh }}检查记录{{ else }}Inspect capture{{ end }}</button>
+        <button type="button" data-response-example>{{ if $zh }}载入合成示例{{ else }}Load synthetic example{{ end }}</button>
+        <button type="button" data-response-clear>{{ if $zh }}清空输入{{ else }}Clear inputs{{ end }}</button>
+    </div>
+
+    <p role="status" aria-live="polite" data-response-status></p>
+    <dl data-response-details hidden>
+        <dt>{{ if $zh }}已读取的 JSON 事件记录数{{ else }}JSON event records read{{ end }}</dt>
+        <dd data-response-count></dd>
+        <dt>{{ if $zh }}请求中填写的推理强度{{ else }}Requested reasoning effort{{ end }}</dt>
+        <dd data-request-effort></dd>
+        <dt>{{ if $zh }}响应中报告的推理强度{{ else }}Reported response reasoning effort{{ end }}</dt>
+        <dd data-response-effort></dd>
+        <dt>{{ if $zh }}已结束响应报告的推理 Token 数{{ else }}Reasoning tokens reported on termination{{ end }}</dt>
+        <dd data-response-tokens></dd>
+    </dl>
+    <ul data-response-warnings hidden></ul>
+</div>
+<noscript><p>{{ if $zh }}浏览器未运行 JavaScript，下面仍可阅读手动判断方法。{{ else }}JavaScript is unavailable. The manual reading guide below still works.{{ end }}</p></noscript>
+
+{{- $opts := dict "minify" hugo.IsProduction -}}
+{{- $core := resources.Get "js/tools/responses-events-core.js" | js.Build $opts | fingerprint "sha256" -}}
+{{- $ui := resources.Get "js/tools/responses-events.js" | js.Build $opts | fingerprint "sha256" -}}
+<script src="{{ $core.RelPermalink }}" defer></script>
+<script src="{{ $ui.RelPermalink }}" defer></script>

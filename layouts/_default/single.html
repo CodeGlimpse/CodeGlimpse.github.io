@@ -39,7 +39,7 @@
 
     {{ partial "article/components/related-content" . }}
 
-    {{ if eq .Section "tools" }}{{ partial "feedback.html" . }}{{ end }}
+    {{ if and (eq .Section "tools") (not (partial "tools/is-local-capture.html" .)) }}{{ partial "feedback.html" . }}{{ end }}
 
     {{ if not (eq .Params.comments false) }}
         {{ partial "comments/include" . }}

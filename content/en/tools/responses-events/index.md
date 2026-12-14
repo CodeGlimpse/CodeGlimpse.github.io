@@ -20,3 +20,5 @@ Use this local inspector to check what a redacted Responses API capture actually
 - **Reasoning:** an optional separate request object such as `{"reasoning":{"effort":"medium"}}` shows what was requested. A field in the response shows only what was reported. An absent effort, or a reported reasoning-token count of zero, does not establish which mode the backend used.
 
 Options and event definitions: [Responses streaming events](https://developers.openai.com/api/reference/resources/responses/streaming-events), [Responses request and response fields](https://developers.openai.com/api/reference/resources/responses/methods/create), and the [HTML Standard for server-sent events](https://html.spec.whatwg.org/dev/server-sent-events.html). The inspector does not authenticate captures, identify a provider, or replay requests.
+
+[Check response evidence one attempt at a time](/en/responses-retry-evidence/).

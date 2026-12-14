@@ -20,3 +20,5 @@ tool_related: ["json", "diff"]
 - **推理强度：**可在独立请求框填写 `{"reasoning":{"effort":"medium"}}`，这只代表请求里写了什么。响应字段只代表报告了什么。字段缺失或推理 Token 数为 0，都不能证明上游实际使用了哪种模式。
 
 字段和分隔规则见 [Responses 流式事件参考](https://developers.openai.com/api/reference/resources/responses/streaming-events)、[Responses 请求与响应字段](https://developers.openai.com/api/reference/resources/responses/methods/create) 和 [HTML Standard 的 SSE 规范](https://html.spec.whatwg.org/dev/server-sent-events.html)。本工具不验证记录真伪，不识别服务商，也不重放请求。
+
+[按尝试分别核验响应证据](/responses-retry-evidence/)。

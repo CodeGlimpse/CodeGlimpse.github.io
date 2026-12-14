@@ -39,6 +39,12 @@
             copied: '已复制排障摘要。', manual: '未能访问剪贴板，请选中预览文字手动复制。',
             separator: '：',
         },
+        file: {
+            loading: '正在读入本机文件。', loaded: '已读入本机文件，请确认所选格式后检查。',
+            'too-large': '文件超过 64 KiB，未读入。', 'too-many-lines': '文件超过 2,048 行，未读入。',
+            invalid: '请选择有效的 UTF-8 文本文件。', empty: '文件没有文字，未替换输入。',
+            unreadable: '无法读取本机文件，未替换输入。',
+        },
         missing: '未显示', unknown: '未识别', conflicting: '相互冲突',
         example: '已载入合成示例，可运行检查。', cleared: '已清空输入和结果。',
     } : {
@@ -78,6 +84,12 @@
             copied: 'Diagnostic summary copied.', manual: 'Clipboard unavailable. Select and copy the preview manually.',
             separator: ': ',
         },
+        file: {
+            loading: 'Reading local file.', loaded: 'Local file loaded. Check the selected format before inspecting.',
+            'too-large': 'The file exceeds 64 KiB and was not loaded.', 'too-many-lines': 'The file exceeds 2,048 lines and was not loaded.',
+            invalid: 'Select a file containing valid UTF-8 text.', empty: 'The file has no text. The previous input was kept.',
+            unreadable: 'Could not read the local file. The previous input was kept.',
+        },
         missing: 'Not shown', unknown: 'Unrecognized', conflicting: 'Conflicting',
         example: 'Synthetic example loaded; inspect it when ready.', cleared: 'Inputs and results cleared.',
     };
@@ -86,6 +98,8 @@
     const mode = by('response-mode');
     const request = by('request-input');
     const input = by('response-input');
+    const fileChooser = by('response-file');
+    const fileStatus = by('response-file-status');
     const details = by('response-details');
     const warnings = by('response-warnings');
     const status = by('response-status');
@@ -94,6 +108,7 @@
     const copyStatus = by('response-copy-status');
     const outputFields = ['response-count', 'request-effort', 'response-effort', 'response-tokens'];
     let revision = 0;
+    let fileRevision = 0;
     let copying = false;
 
     function effortLabel(value) {
@@ -117,13 +132,68 @@
         copyStatus.textContent = '';
     }
 
+    function cancelFileRead() {
+        fileRevision++;
+        fileChooser.value = '';
+        fileStatus.textContent = '';
+    }
+
     function reset() {
+        cancelFileRead();
         input.value = '';
         request.value = '';
         clearResult();
     }
 
+    by('response-open-file').addEventListener('click', () => fileChooser.click());
+    fileChooser.addEventListener('change', async () => {
+        const file = fileChooser.files?.[0];
+        cancelFileRead();
+        if (!file) return;
+        if (file.size > core.MAX_BYTES) {
+            fileStatus.textContent = labels.file['too-large'];
+            return;
+        }
+        const current = fileRevision;
+        fileStatus.textContent = labels.file.loading;
+        let bytes;
+        try {
+            bytes = await file.arrayBuffer();
+        } catch {
+            if (current === fileRevision) fileStatus.textContent = labels.file.unreadable;
+            return;
+        }
+        if (current !== fileRevision) return;
+        if (bytes.byteLength > core.MAX_BYTES) {
+            fileStatus.textContent = labels.file['too-large'];
+            return;
+        }
+        let text;
+        try {
+            text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        } catch {
+            fileStatus.textContent = labels.file.invalid;
+            return;
+        }
+        if (text.includes('\0')) {
+            fileStatus.textContent = labels.file.invalid;
+            return;
+        }
+        const limit = core.inputLimitError(text);
+        if (limit || !text.trim()) {
+            fileStatus.textContent = labels.file[limit || 'empty'];
+            return;
+        }
+        // Replace only the response editor. Keep the selected mode and separate request,
+        // and never infer extra SSE separators from the file ending.
+        input.value = text;
+        clearResult();
+        fileStatus.textContent = labels.file.loaded;
+        input.focus();
+    });
+
     by('response-run').addEventListener('click', () => {
+        cancelFileRead();
         clearResult();
         const result = core.inspectResponse(input.value, mode.value);
         const requestResult = core.readRequest(request.value);
@@ -183,6 +253,7 @@
     });
 
     by('response-example').addEventListener('click', () => {
+        cancelFileRead();
         mode.value = 'sse';
         input.value = 'event: response.completed\ndata: {"type":"response.completed","response":{"object":"response","status":"completed","reasoning":{"effort":"medium"},"usage":{"output_tokens_details":{"reasoning_tokens":0}}}}\n\n';
         request.value = '{"reasoning":{"effort":"medium"}}';
@@ -197,8 +268,12 @@
         status.textContent = labels.cleared;
         input.focus();
     });
-    for (const element of [request, input]) element.addEventListener('input', clearResult);
-    mode.addEventListener('change', clearResult);
+    const invalidate = () => {
+        cancelFileRead();
+        clearResult();
+    };
+    for (const element of [request, input]) element.addEventListener('input', invalidate);
+    mode.addEventListener('change', invalidate);
     // Reset inputs before a page leaves the tab's active view, including bfcache.
     window.addEventListener('pagehide', reset);
     window.addEventListener('pageshow', event => { if (event.persisted) reset(); });

@@ -11,6 +11,13 @@
     <textarea id="responses-events-input" rows="8" maxlength="65536" autocomplete="off" autocapitalize="off"
         autocorrect="off" spellcheck="false" aria-describedby="responses-privacy" data-response-input></textarea>
 
+    <button type="button" aria-describedby="responses-file-help responses-privacy" data-response-open-file>
+        {{ if $zh }}从本机读取脱敏记录（选填）{{ else }}Read a redacted local capture (optional){{ end }}
+    </button>
+    <input type="file" accept=".txt,.log,.sse,.json,text/plain,text/event-stream,application/json" hidden data-response-file>
+    <p id="responses-file-help">{{ if $zh }}选择已脱敏的 UTF-8 文本。只替换响应框，不上传文件，也不改变格式或请求框。{{ else }}Choose a redacted UTF-8 file. It replaces only the response box, without uploading or changing the format or request.{{ end }}</p>
+    <p role="status" aria-live="polite" data-response-file-status></p>
+
     <details>
         <summary>{{ if $zh }}另外检查请求 JSON（选填）{{ else }}Check separate request JSON (optional){{ end }}</summary>
         <label for="responses-events-request">{{ if $zh }}脱敏后的请求 JSON{{ else }}Redacted request JSON{{ end }}</label>

@@ -15,7 +15,7 @@ Use this local inspector to check what a redacted Responses API capture actually
 
 ### Examples and limits
 
-- **SSE mode:** paste only event-stream lines. Look for a dispatched `response.completed`, `response.failed`, or `response.incomplete` event with a response object. An SSE frame needs a blank line at its end. A final event visible in a capture without that separator does not count, even if its JSON is valid. `[DONE]` alone is not completion evidence. A standalone `error` event is not the same as `response.failed`.
+- **SSE mode:** paste event-stream lines or read a small, already redacted UTF-8 capture from your device. Choose the format yourself and click Inspect capture. Look for a dispatched `response.completed`, `response.failed`, or `response.incomplete` event with a response object. An SSE frame needs a blank line at its end. A final event visible in a capture without that separator does not count, even if its JSON is valid. `[DONE]` alone is not completion evidence. A standalone `error` event is not the same as `response.failed`.
 - **JSON mode:** read one Responses response object or one typed Responses event, not a request, JSON array, or JSON Lines file. For example, `{"object":"response","status":"incomplete"}` shows an explicit incomplete status but does not explain why it happened. An absent terminal event does not prove the connection or backend failed: the capture itself may be incomplete.
 - **Reasoning:** an optional separate request object such as `{"reasoning":{"effort":"medium"}}` shows what was requested. A field in the response shows only what was reported. An absent effort, or a reported reasoning-token count of zero, does not establish which mode the backend used.
 

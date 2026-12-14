@@ -200,5 +200,5 @@
         return report('invalid-shape');
     }
 
-    return Object.freeze({ inspectResponse, readRequest, MAX_BYTES, MAX_LINES, MAX_TOKENS });
+    return Object.freeze({ inspectResponse, readRequest, inputLimitError: bound, MAX_BYTES, MAX_LINES, MAX_TOKENS });
 });

@@ -13,6 +13,12 @@ const snapshot = (page) => page.evaluate(async () => ({
     indexedDB: indexedDB.databases ? await indexedDB.databases() : [],
     cookie: document.cookie,
 }));
+// Load the existing sidebar image before testing whether actions make any requests.
+// Focusing a control may otherwise scroll it into range for native image lazy loading.
+const settleSidebar = (page) => page.locator('img[src="/signature.svg"]').evaluateAll(images => Promise.all(images.map(image => {
+    image.loading = 'eager';
+    return image.decode();
+})));
 const privatePage = '/tools/responses-events/';
 
 for (const [locale, url, result] of [
@@ -125,6 +131,7 @@ for (const [locale, url, heading] of [
         });
         await page.setViewportSize({ width: 320, height: 760 });
         await page.goto(url, { waitUntil: 'networkidle' });
+        await settleSidebar(page);
         const before = await snapshot(page);
         const requestsBefore = traffic.slice();
         await expect(page.locator('[data-response-summary]')).toBeHidden();
@@ -226,4 +233,160 @@ test('a late clipboard confirmation does not survive an edit or navigation', asy
     await page.goBack();
     await expect(page.locator('[data-response-summary]')).toBeHidden();
     await expect(page.locator('[data-response-summary-text]')).toHaveValue('');
+});
+
+const sampleFile = (buffer, name = 'redacted.fixture.sse', mimeType = 'text/plain') => ({
+    name, mimeType, buffer: Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer),
+});
+
+for (const [locale, url, label, loaded, evidence] of [
+    ['zh', privatePage, /从本机读取脱敏记录/, /已读入本机文件/, /明确的完成证据/],
+    ['en', '/en' + privatePage, /Read a redacted local capture/, /Local file loaded/, /explicit completion evidence/],
+]) {
+    test('local file import preserves framing without traffic or auto-inspection in ' + locale, async ({ page }) => {
+        const traffic = [];
+        page.on('request', r => traffic.push({ url: r.url(), method: r.method(), body: r.postData() }));
+        await page.setViewportSize({ width: 320, height: 760 });
+        await page.goto(url, { waitUntil: 'networkidle' });
+        const open = page.getByRole('button', { name: label });
+        await expect(open).toHaveCount(1, { timeout: 1000 });
+        await settleSidebar(page);
+        const before = await snapshot(page);
+        const existingTraffic = traffic.slice();
+        const file = page.locator('[data-response-file]');
+        const marker = 'synthetic-local-id-not-for-sharing';
+        const frame = sse({ ...completed(), response: { ...completed().response, id: marker } });
+        const request = page.locator('[data-request-input]');
+        await page.locator('summary').filter({ hasText: /separate request JSON|另外检查请求/ }).click();
+        await request.fill('{"reasoning":{"effort":"high"}}');
+        await open.focus();
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
+        await chooser.setFiles(sampleFile('\uFEFF' + frame.replaceAll('\n', '\r\n'), marker + '.sse'));
+        const editor = page.locator('[data-response-input]');
+        await expect(page.locator('[data-response-file-status]')).toHaveText(loaded);
+        await expect(editor).toHaveValue(frame);
+        await expect(editor).toBeFocused();
+        await expect(file).toHaveValue('');
+        await expect(request).toHaveValue('{"reasoning":{"effort":"high"}}');
+        await expect(page.locator('[data-response-mode]')).toHaveValue('sse');
+        await expect(page.locator('[data-response-details]')).toBeHidden();
+        await expect(page.locator('[data-response-summary]')).toBeHidden();
+        await page.locator('[data-response-run]').click();
+        await expect(page.locator('[data-response-status]')).toHaveText(evidence);
+        await expect(page.locator('[data-response-count]')).toHaveText('1');
+        await expect(page.locator('[data-response-tokens]')).toHaveText('0');
+        await expect(page.locator('[data-response-summary-text]')).not.toHaveValue(new RegExp(marker));
+
+        await file.setInputFiles(sampleFile(sse(completed(), false)));
+        await expect(editor).toHaveValue(sse(completed(), false));
+        await page.locator('[data-response-run]').click();
+        await expect(page.locator('[data-response-count]')).toHaveText('0');
+        await expect(page.locator('[data-response-warnings]')).toContainText(/缺少空行|no terminating blank line/);
+
+        await page.locator('[data-response-mode]').selectOption('json');
+        const json = JSON.stringify({ object: 'response', status: 'completed' });
+        await file.setInputFiles(sampleFile(json, 'redacted.json', 'application/json'));
+        await expect(editor).toHaveValue(json);
+        await expect(page.locator('[data-response-mode]')).toHaveValue('json');
+        await expect(page.locator('[data-response-summary]')).toBeHidden();
+        await page.locator('[data-response-run]').click();
+        await expect(page.locator('[data-response-status]')).toHaveText(evidence);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+        expect(traffic).toEqual(existingTraffic);
+        expect(await snapshot(page)).toEqual(before);
+        await page.goto('about:blank');
+        await page.goBack();
+        await expect(editor).toHaveValue('');
+        await expect(file).toHaveValue('');
+    });
+}
+
+test('local file import rejects unsafe encodings and limits without replacing the previous capture', async ({ page }) => {
+    await page.addInitScript(() => {
+        const read = Blob.prototype.arrayBuffer;
+        window.fixtureFileReads = 0;
+        Blob.prototype.arrayBuffer = function () {
+            if (this instanceof File) {
+                window.fixtureFileReads++;
+                if (this.name === 'unreadable.txt') return Promise.reject(new Error('synthetic-private-file-error'));
+            }
+            return read.call(this);
+        };
+    });
+    await page.goto('/en' + privatePage);
+    const file = page.locator('[data-response-file]');
+    await expect(file).toHaveCount(1, { timeout: 1000 });
+    const message = page.locator('[data-response-file-status]');
+    const editor = page.locator('[data-response-input]');
+    const original = sse(completed());
+    await editor.fill(original);
+    await page.locator('[data-response-run]').click();
+    const preview = await page.locator('[data-response-summary-text]').inputValue();
+
+    await file.setInputFiles(sampleFile(Buffer.alloc(65_537, 0x61)));
+    await expect(message).toHaveText(/exceeds 64 KiB/);
+    expect(await page.evaluate(() => window.fixtureFileReads)).toBe(0);
+    for (const [sample, hint] of [
+        [sampleFile('a\n'.repeat(2048)), /exceeds 2,048 lines/],
+        [sampleFile(Buffer.from([0xc3, 0x28])), /valid UTF-8 text/],
+        [sampleFile(Buffer.from([0x41, 0, 0x42])), /valid UTF-8 text/],
+        [sampleFile(' \n\n'), /has no text/],
+        [sampleFile('clear only when read', 'unreadable.txt'), /could not read the local file/i],
+    ]) {
+        await file.setInputFiles(sample);
+        await expect(message).toHaveText(hint);
+        await expect(message).not.toContainText('synthetic-private-file-error');
+        await expect(editor).toHaveValue(original);
+        await expect(page.locator('[data-response-summary-text]')).toHaveValue(preview);
+    }
+
+    const boundary = original + ': ' + 'a'.repeat(65_536 - Buffer.byteLength(original) - 2);
+    await file.setInputFiles(sampleFile(boundary));
+    await expect(message).toHaveText(/Local file loaded/);
+    await expect(editor).toHaveValue(boundary);
+    await expect(page.locator('[data-response-summary]')).toBeHidden();
+});
+
+test('slow local file imports cannot replace a newer file, edit, or cleared editor', async ({ page }) => {
+    await page.addInitScript(() => {
+        const read = Blob.prototype.arrayBuffer;
+        window.fixturePendingFiles = {};
+        Blob.prototype.arrayBuffer = function () {
+            if (!(this instanceof File)) return read.call(this);
+            return read.call(this).then(bytes => new Promise(resolve => {
+                window.fixturePendingFiles[this.name] = () => resolve(bytes);
+            }));
+        };
+    });
+    await page.goto('/en' + privatePage);
+    const editor = page.locator('[data-response-input]');
+    const file = page.locator('[data-response-file]');
+    const status = page.locator('[data-response-file-status]');
+    await expect(file).toHaveCount(1, { timeout: 1000 });
+    const queue = async (name, value) => {
+        await file.setInputFiles(sampleFile(value, name));
+        await expect.poll(() => page.evaluate(name => typeof window.fixturePendingFiles[name], name)).toBe('function');
+    };
+    const release = (name) => page.evaluate(async name => {
+        window.fixturePendingFiles[name]();
+        await new Promise(resolve => setTimeout(resolve, 0));
+    }, name);
+
+    await queue('older.txt', 'older');
+    await queue('newer.txt', 'newer');
+    await release('newer.txt');
+    await expect(editor).toHaveValue('newer');
+    await release('older.txt');
+    await expect(editor).toHaveValue('newer');
+
+    await queue('late-edit.txt', 'should not replace the manual edit');
+    await editor.fill('manual edit');
+    await release('late-edit.txt');
+    await expect(editor).toHaveValue('manual edit');
+    await expect(status).toBeEmpty();
+    await queue('late-clear.txt', 'should not return after clear');
+    await page.locator('[data-response-clear]').click();
+    await release('late-clear.txt');
+    await expect(editor).toHaveValue('');
+    await expect(status).toBeEmpty();
 });

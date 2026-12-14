@@ -11,6 +11,13 @@
     <textarea id="responses-events-input" rows="8" maxlength="65536" autocomplete="off" autocapitalize="off"
         autocorrect="off" spellcheck="false" aria-describedby="responses-privacy" data-response-input></textarea>
 
+    <button type="button" aria-describedby="responses-file-help responses-privacy" data-response-open-file>
+        {{ if $zh }}从本机读取脱敏记录（选填）{{ else }}Read a redacted local capture (optional){{ end }}
+    </button>
+    <input type="file" accept=".txt,.log,.sse,.json,text/plain,text/event-stream,application/json" hidden data-response-file>
+    <p id="responses-file-help">{{ if $zh }}选择已脱敏的 UTF-8 文本。只替换响应框，不上传文件，也不改变格式或请求框。{{ else }}Choose a redacted UTF-8 file. It replaces only the response box, without uploading or changing the format or request.{{ end }}</p>
+    <p role="status" aria-live="polite" data-response-file-status></p>
+
     <details>
         <summary>{{ if $zh }}另外检查请求 JSON（选填）{{ else }}Check separate request JSON (optional){{ end }}</summary>
         <label for="responses-events-request">{{ if $zh }}脱敏后的请求 JSON{{ else }}Redacted request JSON{{ end }}</label>
@@ -37,6 +44,18 @@
         <dd data-response-tokens></dd>
     </dl>
     <ul data-response-warnings hidden></ul>
+
+    <details data-response-summary hidden>
+        <summary>{{ if $zh }}审阅排障摘要{{ else }}Review diagnostic summary{{ end }}</summary>
+        <p id="responses-summary-help">{{ if $zh }}摘要只包含上面的诊断字段和提示，不带原始记录。分享前请先审阅。只有点复制按钮时，页面才会尝试写入剪贴板。{{ else }}The summary includes only the findings above, not the raw capture. Review it before sharing. The page writes to the clipboard only when you click Copy.{{ end }}</p>
+        <label for="responses-summary-text">{{ if $zh }}排障摘要预览{{ else }}Diagnostic summary preview{{ end }}</label>
+        <textarea id="responses-summary-text" rows="8" readonly autocomplete="off" spellcheck="false"
+            aria-describedby="responses-summary-help" data-response-summary-text></textarea>
+        <div class="responses-inspector__actions">
+            <button type="button" data-response-summary-copy>{{ if $zh }}复制排障摘要{{ else }}Copy diagnostic summary{{ end }}</button>
+        </div>
+        <p role="status" data-response-copy-status></p>
+    </details>
 </div>
 <noscript><p>{{ if $zh }}浏览器未运行 JavaScript，下面仍可阅读手动判断方法。{{ else }}JavaScript is unavailable. The manual reading guide below still works.{{ end }}</p></noscript>
 

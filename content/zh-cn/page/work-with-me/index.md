@@ -32,4 +32,6 @@ disableAnalytics: true
 
 可以直接按上面的四点写邮件，或把简报复制到自己的邮件草稿里。请先核对，不要发送密码、令牌、真实客户数据或内部日志。
 
+邮件地址：[libochen@codeglimpse.top](mailto:libochen@codeglimpse.top)。可点击打开邮件应用，也可复制地址到网页邮箱。链接不会带入简报或自动发送。
+
 [查看站内联系方式](/links/)

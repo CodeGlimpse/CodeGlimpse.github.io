@@ -30,14 +30,18 @@ function configurationArgs(args) {
 function resolveBuildOptions(args, environment, run = spawnSync) {
     // Ask Hugo for the merged configuration so config files and HUGO_* overrides
     // have the same precedence as the actual blog build.
-    const result = run('hugo', ['config', '--format', 'json', ...configurationArgs(args)], {
+    // On a cold cache Hugo writes module-download progress to stdout unless quiet.
+    const result = run('hugo', ['config', '--format', 'json', '--quiet', ...configurationArgs(args)], {
         cwd: projectRoot,
         env: environment,
         encoding: 'utf8',
         windowsHide: true,
     });
     if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`Unable to resolve Hugo configuration: ${result.stderr || result.status}`);
+    if (result.status !== 0) {
+        const diagnostic = result.stderr?.trim() || `exit status ${result.status}. Run hugo config --format json with the same configuration options for details`;
+        throw new Error(`Unable to resolve Hugo configuration: ${diagnostic}`);
+    }
     const config = JSON.parse(result.stdout);
     const baseURL = new URL(config.baseurl);
     baseURL.pathname = baseURL.pathname.replace(/\/+$/, '') + '/';

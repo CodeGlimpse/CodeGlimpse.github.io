@@ -26,6 +26,8 @@ Examples show an approach; they are not client case studies. This page doesn't q
 3. **First version**: Name one must-have and how you'd tell it was done.
 4. **Constraints**: Add the environment, target date, or budget range if you know them.
 
+{{< project-brief-example >}}
+
 {{< project-brief >}}
 
 ## Get in touch

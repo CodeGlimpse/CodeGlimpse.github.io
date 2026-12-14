@@ -26,6 +26,8 @@ disableAnalytics: true
 3. **首版验收**：列一项必需功能，说明怎么判断它已经做好。
 4. **限制**：填写适用环境、目标日期或预算区间（如已确定）。
 
+{{< project-brief-example >}}
+
 {{< project-brief >}}
 
 ## 怎么联系

@@ -9,7 +9,7 @@ keywords: ["Responses API", "SSE", "event stream", "reasoning effort", "终止�
 tool_related: ["json", "diff"]
 ---
 
-Use this local inspector to check what a redacted Responses API capture actually contains. The page does not send, save or export captures, and it does not load analytics.
+Use this local inspector to check what a redacted Responses API capture actually contains. The page does not send, save or export raw captures, and it does not load analytics. After inspecting a capture, you can review and copy a findings-only summary to share without pasting the whole log.
 
 {{< tool id="responses-events" >}}
 

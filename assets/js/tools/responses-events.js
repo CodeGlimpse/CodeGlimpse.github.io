@@ -33,6 +33,12 @@
             'invalid-json': '请求不是有效 JSON。', 'invalid-shape': '请求需要一个 JSON 对象。',
             'too-large': '请求超过 64 KiB。', 'too-many-lines': '请求超过 2,048 行。',
         },
+        summary: {
+            heading: 'Responses 记录排障摘要', format: '所选格式', findings: '检查结果', warnings: '注意事项',
+            limit: '仅反映这份记录提供的证据，不能验证服务商或服务端实际执行的模式。',
+            copied: '已复制排障摘要。', manual: '未能访问剪贴板，请选中预览文字手动复制。',
+            separator: '：',
+        },
         missing: '未显示', unknown: '未识别', conflicting: '相互冲突',
         example: '已载入合成示例，可运行检查。', cleared: '已清空输入和结果。',
     } : {
@@ -66,6 +72,12 @@
             'invalid-json': 'The request was not valid JSON.', 'invalid-shape': 'Expected one request JSON object.',
             'too-large': 'The request exceeds 64 KiB.', 'too-many-lines': 'The request exceeds 2,048 lines.',
         },
+        summary: {
+            heading: 'Responses capture diagnostic summary', format: 'Selected format', findings: 'Findings',
+            warnings: 'Notes', limit: 'Capture evidence only. This does not verify the provider or execution mode.',
+            copied: 'Diagnostic summary copied.', manual: 'Clipboard unavailable. Select and copy the preview manually.',
+            separator: ': ',
+        },
         missing: 'Not shown', unknown: 'Unrecognized', conflicting: 'Conflicting',
         example: 'Synthetic example loaded; inspect it when ready.', cleared: 'Inputs and results cleared.',
     };
@@ -77,6 +89,12 @@
     const details = by('response-details');
     const warnings = by('response-warnings');
     const status = by('response-status');
+    const summary = by('response-summary');
+    const summaryText = by('response-summary-text');
+    const copyStatus = by('response-copy-status');
+    const outputFields = ['response-count', 'request-effort', 'response-effort', 'response-tokens'];
+    let revision = 0;
+    let copying = false;
 
     function effortLabel(value) {
         if (value === 'not-shown') return labels.missing;
@@ -90,9 +108,13 @@
         details.hidden = true;
         warnings.hidden = true;
         warnings.replaceChildren();
-        for (const name of ['response-count', 'request-effort', 'response-effort', 'response-tokens']) {
-            by(name).textContent = '';
-        }
+        for (const name of outputFields) by(name).textContent = '';
+        revision++;
+        copying = false;
+        summary.hidden = true;
+        summary.open = false;
+        summaryText.value = '';
+        copyStatus.textContent = '';
     }
 
     function reset() {
@@ -102,6 +124,7 @@
     }
 
     by('response-run').addEventListener('click', () => {
+        clearResult();
         const result = core.inspectResponse(input.value, mode.value);
         const requestResult = core.readRequest(request.value);
         status.textContent = labels.status[result.status];
@@ -118,6 +141,45 @@
             return li;
         }));
         warnings.hidden = notes.length === 0;
+        if (result.status === 'not-provided') return;
+
+        // Serialize only fixed labels and the parser's bounded, rendered evidence.
+        // Never include editor text, IDs, output, raw errors, or arbitrary fields.
+        const reportLabels = labels.summary;
+        const line = (key, value) => key + reportLabels.separator + value;
+        const entries = outputFields.map(name => {
+            const field = by(name);
+            return line(field.previousElementSibling.textContent, field.textContent);
+        });
+        summaryText.value = [
+            reportLabels.heading,
+            line(reportLabels.format, mode.value === 'sse' ? 'SSE' : 'JSON'),
+            line(reportLabels.findings, status.textContent),
+            ...entries,
+            ...(notes.length ? [reportLabels.warnings + reportLabels.separator.trimEnd(), ...notes.map(note => '- ' + note)] : []),
+            '',
+            reportLabels.limit,
+        ].join('\n');
+        summary.hidden = false;
+    });
+
+    by('response-summary-copy').addEventListener('click', async () => {
+        if (summary.hidden || !summary.open || !summaryText.value || copying) return;
+        const current = revision;
+        copying = true;
+        copyStatus.textContent = '';
+        let copied = false;
+        try {
+            if (globalThis.isSecureContext && navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(summaryText.value);
+                copied = true;
+            }
+        } catch {
+            // Some browsers disallow clipboard access. The preview is selectable.
+        }
+        if (current !== revision) return;
+        copying = false;
+        copyStatus.textContent = copied ? labels.summary.copied : labels.summary.manual;
     });
 
     by('response-example').addEventListener('click', () => {

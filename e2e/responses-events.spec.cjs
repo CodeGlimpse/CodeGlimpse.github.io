@@ -108,3 +108,122 @@ test('an unsubmitted capture does not return after navigation', async ({ page })
     await expect(page.locator('#responses-events-request')).toHaveValue('');
     await expect(page.locator('[data-response-details]')).toBeHidden();
 });
+
+for (const [locale, url, heading] of [
+    ['zh-cn', privatePage, 'Responses 记录排障摘要'],
+    ['en', '/en' + privatePage, 'Responses capture diagnostic summary'],
+]) {
+    test('reviewable clipboard summary includes evidence but not raw data in ' + locale, async ({ page, context }) => {
+        const writes = [];
+        const traffic = [];
+        page.on('request', r => traffic.push({ url: r.url(), method: r.method(), body: r.postData() }));
+        await page.exposeFunction('recordSyntheticSummaryCopy', value => writes.push(value));
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator.clipboard, 'writeText', {
+                value: value => window.recordSyntheticSummaryCopy(value),
+            });
+        });
+        await page.setViewportSize({ width: 320, height: 760 });
+        await page.goto(url, { waitUntil: 'networkidle' });
+        const before = await snapshot(page);
+        const requestsBefore = traffic.slice();
+        await expect(page.locator('[data-response-summary]')).toBeHidden();
+        const secret = 'synthetic-raw-output-not-for-sharing';
+        await page.locator('[data-response-input]').fill(sse({
+            ...completed(0),
+            response: { ...completed(0).response, id: secret, output: [secret], error: secret, model: secret },
+        }) + 'data: [DONE]\n\n');
+        await page.locator('summary').filter({ hasText: /separate request JSON|另外检查请求/ }).click();
+        await page.locator('[data-request-input]').fill(JSON.stringify({
+            reasoning: { effort: 'high' }, input: secret, metadata: { customer: secret },
+        }));
+        await page.locator('[data-response-run]').click();
+        const report = page.locator('[data-response-summary]');
+        await expect(report).toBeVisible();
+        await expect(report).not.toHaveAttribute('open', '');
+        expect(writes).toEqual([]);
+        await report.locator('summary').click();
+        const preview = page.locator('[data-response-summary-text]');
+        await expect(preview).toHaveAttribute('readonly', '');
+        const text = await preview.inputValue();
+        expect(text).toContain(heading);
+        expect(text).toMatch(/SSE/);
+        expect(text).toMatch(/完成证据|completion evidence/);
+        expect(text).toMatch(/Token 数：0|Reasoning tokens reported on termination: 0/);
+        expect(text).toContain('high');
+        expect(text).toContain('medium');
+        expect(text).toContain('[DONE]');
+        expect(text).not.toContain(secret);
+        expect(text).not.toContain('response.completed');
+        expect(text).not.toContain('"output"');
+        expect(writes).toEqual([]);
+        await page.locator('[data-response-summary-copy]').focus();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => writes).toEqual([text]);
+        await expect(page.locator('[data-response-copy-status]')).toContainText(/已复制|copied/i);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+        expect(await snapshot(page)).toEqual(before);
+        expect(traffic).toEqual(requestsBefore);
+        expect(await context.cookies()).toEqual([]);
+
+        await page.locator('[data-request-input]').fill('{"reasoning":{"effort":"low"}}');
+        await expect(report).toBeHidden();
+        await expect(preview).toHaveValue('');
+        await page.locator('[data-response-run]').click();
+        await report.locator('summary').click();
+        await expect(preview).toHaveValue(/low/);
+        await expect(preview).not.toHaveValue(/high/);
+        await page.locator('[data-response-mode]').selectOption('json');
+        await expect(report).toBeHidden();
+        await expect(preview).toHaveValue('');
+        expect(writes).toEqual([text]);
+    });
+}
+
+test('clipboard denial leaves manual selection possible and does not expose exception text', async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator.clipboard, 'writeText', {
+            value: () => Promise.reject(new Error('synthetic-private-error-text')),
+        });
+    });
+    await page.goto('/en' + privatePage);
+    const preview = page.locator('[data-response-summary-text]');
+    await page.locator('[data-response-mode]').selectOption('json');
+    await page.locator('[data-response-input]').fill('{"object":"response","status":"incomplete","id":"private-id-here"}');
+    await page.locator('[data-response-run]').click();
+    await page.locator('[data-response-summary] summary').click();
+    await expect(preview).toHaveValue(/explicitly reports an incomplete response/);
+    await page.locator('[data-response-summary-copy]').click();
+    await expect(page.locator('[data-response-copy-status]')).toHaveText(/copy the preview manually/i);
+    await expect(page.locator('[data-response-copy-status]')).not.toContainText('synthetic-private-error-text');
+    await expect(preview).not.toHaveValue(/private-id-here/);
+    await preview.focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    expect(await preview.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([0, (await preview.inputValue()).length]);
+});
+
+test('a late clipboard confirmation does not survive an edit or navigation', async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator.clipboard, 'writeText', {
+            value: () => new Promise(resolve => { window.resolveSyntheticCopy = resolve; }),
+        });
+    });
+    await page.goto('/en' + privatePage);
+    await page.locator('[data-response-example]').click();
+    await page.locator('[data-response-run]').click();
+    await page.locator('[data-response-summary] summary').click();
+    await page.locator('[data-response-summary-copy]').click();
+    await expect.poll(() => page.evaluate(() => typeof window.resolveSyntheticCopy)).toBe('function');
+    await page.locator('[data-response-input]').fill(sse(completed(21), false));
+    await page.evaluate(() => window.resolveSyntheticCopy());
+    await expect(page.locator('[data-response-copy-status]')).toBeEmpty();
+    await expect(page.locator('[data-response-summary-text]')).toHaveValue('');
+    await page.locator('[data-response-run]').click();
+    await page.locator('[data-response-summary] summary').click();
+    await expect(page.locator('[data-response-summary-text]')).toHaveValue(/conflicts, is truncated/);
+    await expect(page.locator('[data-response-summary-text]')).not.toHaveValue(/21/);
+    await page.goto('about:blank');
+    await page.goBack();
+    await expect(page.locator('[data-response-summary]')).toBeHidden();
+    await expect(page.locator('[data-response-summary-text]')).toHaveValue('');
+});

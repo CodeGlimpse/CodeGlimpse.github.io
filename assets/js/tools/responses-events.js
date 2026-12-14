@@ -30,6 +30,7 @@
             'conflicting-effort': '响应报告的推理强度不一致。',
         },
         request: {
+            'response-not-request': '这里填的是响应对象或事件，不是请求。请改填已脱敏的请求 JSON。',
             'invalid-json': '请求不是有效 JSON。', 'invalid-shape': '请求需要一个 JSON 对象。',
             'too-large': '请求超过 64 KiB。', 'too-many-lines': '请求超过 2,048 行。',
         },
@@ -63,6 +64,7 @@
             'conflicting-effort': 'The response reported conflicting reasoning-effort values.',
         },
         request: {
+            'response-not-request': 'This is a response object or event, not a request. Paste the redacted request JSON here instead.',
             'invalid-json': 'The request was not valid JSON.', 'invalid-shape': 'Expected one request JSON object.',
             'too-large': 'The request exceeds 64 KiB.', 'too-many-lines': 'The request exceeds 2,048 lines.',
         },

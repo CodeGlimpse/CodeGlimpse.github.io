@@ -118,6 +118,24 @@ test('mode choice does not silently reinterpret JSON as SSE or stream text as JS
     assert.equal(inspectResponse(JSON.stringify(capture('completed')), 'other').status, 'invalid-shape');
 });
 
+test('the request reader does not infer requested effort from an obvious response', () => {
+    const marker = 'synthetic-request-mixup';
+    for (const value of [
+        { object: 'response', status: 'completed', id: marker, reasoning: { effort: 'high' } },
+        { object: 'response', status: 'queued' },
+        capture('completed', { reasoning: { effort: 'high' } }),
+        { type: 'response.created', response: { reasoning: { effort: 'low' } } },
+        { type: 'error', message: marker },
+    ]) {
+        assert.deepEqual(readRequest(JSON.stringify(value)), { status: 'response-not-request', effort: 'not-shown' });
+    }
+    assert.deepEqual(readRequest('{"input":[{"type":"message","role":"user"}],"reasoning":{"effort":"low"}}'),
+        { status: 'observed', effort: 'low' });
+    assert.equal(json({ object: 'response', status: 'completed', reasoning: { effort: 'high' } }).responseEffort, 'high');
+    assert.equal(json(capture('completed')).status, 'completed');
+    assert.equal(json({ type: 'error' }).status, 'error-event');
+});
+
 test('request effort, response effort and observed zero tokens are independent fields', () => {
     assert.deepEqual(readRequest('{"reasoning":{"effort":"high"}}'), { status: 'observed', effort: 'high' });
     const result = json(capture('incomplete', { reasoning: { effort: 'low' }, usage: { output_tokens_details: { reasoning_tokens: 0 } } }));

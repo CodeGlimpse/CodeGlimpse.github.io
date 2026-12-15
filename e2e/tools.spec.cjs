@@ -512,6 +512,47 @@ test.describe('online tools', () => {
         await expect(page.locator('#url-output')).toHaveValue('hello world+code');
     });
 
+    for (const { route, decodeError } of [
+        { route: '/tools/url/', decodeError: '无法解码' },
+        { route: '/en/tools/url/', decodeError: 'Unable to decode' },
+    ]) {
+        test('URL result requires current input and form mode on ' + route, async ({ page, context }) => {
+            await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.goto(route);
+            const input = page.locator('#url-input');
+            const output = page.locator('#url-output');
+            const panel = page.locator('#url-output-panel');
+            const copy = page.locator('#url-copy');
+            const decode = page.locator('#url-decode');
+            const encode = page.locator('#url-encode');
+            const form = page.locator('#url-form-mode');
+
+            await input.fill('cat+dog');
+            await decode.click();
+            await expect(output).toHaveValue('cat+dog');
+            await form.check();
+            await expect(panel).toBeHidden();
+            await expect(output).toHaveValue('');
+            await decode.click();
+            await expect(output).toHaveValue('cat dog');
+            await copy.click();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cat dog');
+
+            await input.fill('%GG');
+            await expect(panel).toHaveAttribute('aria-hidden', 'true');
+            await expect(output).toHaveValue('');
+            await expect(copy).toBeHidden();
+            await encode.click();
+            await expect(output).toHaveValue('%25GG');
+
+            await decode.click();
+            await expect(page.locator('#url-status')).toContainText(decodeError);
+            await expect(panel).toBeHidden();
+            await expect(output).toHaveValue('');
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cat dog');
+        });
+    }
+
     test('decodes JWT content while keeping the signature warning visible', async ({ page }) => {
         await page.goto('/en/tools/jwt/');
 

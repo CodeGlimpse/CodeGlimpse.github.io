@@ -571,6 +571,33 @@ test.describe('online tools', () => {
         await expect(page.locator('#csv-status')).toContainText('Conversion complete');
     });
 
+    for (const route of ['/tools/csv/', '/en/tools/csv/']) {
+        test('round-trips explicitly empty CSV records on ' + route, async ({ page }) => {
+            await page.goto(route);
+            const input = page.locator('#csv-input');
+            const output = page.locator('#csv-output');
+            const convert = page.locator('#csv-convert');
+            await input.fill('name,note\nAda,keep\n\n,\nBo,keep\n');
+            await convert.click();
+            await expect(output).toBeVisible();
+            expect(JSON.parse(await output.inputValue())).toEqual([
+                { name: 'Ada', note: 'keep' }, { name: '', note: '' }, { name: 'Bo', note: 'keep' },
+            ]);
+
+            await page.locator('#csv-mode-json').click();
+            const original = [{ name: '' }, { name: 'Ada' }, { name: '' }];
+            await input.fill(JSON.stringify(original));
+            await convert.click();
+            const csvResult = 'name\n""\nAda\n""';
+            await expect(output).toHaveValue(csvResult);
+
+            await page.locator('#csv-mode-csv').click();
+            await input.fill(csvResult);
+            await convert.click();
+            expect(JSON.parse(await output.inputValue())).toEqual(original);
+        });
+    }
+
     test('encodes and decodes HTML entities as text', async ({ page }) => {
         await page.goto('/en/tools/html/');
 

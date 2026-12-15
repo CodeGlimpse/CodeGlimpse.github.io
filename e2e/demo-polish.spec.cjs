@@ -65,10 +65,11 @@ for (const width of [320, 390]) {
         }
     });
 
-    test(`all template menus are compact, keyboard accessible and stay in bounds at ${width}px`, async ({ page, baseURL }) => {
-        await page.setViewportSize({ width, height: 844 });
-        for (const demo of DEMO_REGISTRY) {
-            await page.goto(targetPath(baseURL, demo.path));
+    for (const demo of DEMO_REGISTRY) {
+        test(`${demo.id}: template menu is compact and keyboard accessible at ${width}px`, async ({ page, baseURL }) => {
+            await page.setViewportSize({ width, height: 844 });
+            const response = await page.goto(targetPath(baseURL, demo.path));
+            expect(response?.ok(), demo.path).toBe(true);
             const toolbar = page.locator('.demo-toolbar');
             expect((await toolbar.boundingBox()).height, demo.id).toBeLessThanOrEqual(64);
             const menu = page.locator('[data-demo-template-menu]');
@@ -95,14 +96,15 @@ for (const width of [320, 390]) {
             }
             await page.keyboard.press('Enter');
             await expect(menu).toHaveJSProperty('open', false);
-        }
-    });
+        });
+    }
 }
 
-test('two-line scene menu labels remain compact with full text and usable touch targets', async ({ page, baseURL }) => {
-    await page.setViewportSize({ width: 320, height: 844 });
-    for (const demo of DEMO_REGISTRY.filter(item => item.caseId !== 'photo-portfolio')) {
-        await page.goto(targetPath(baseURL, demo.path));
+for (const demo of DEMO_REGISTRY.filter(item => item.caseId !== 'photo-portfolio')) {
+    test(`${demo.id}: two-line scene menu retains labels and usable touch targets`, async ({ page, baseURL }) => {
+        await page.setViewportSize({ width: 320, height: 844 });
+        const response = await page.goto(targetPath(baseURL, demo.path));
+        expect(response?.ok(), demo.path).toBe(true);
         const summary = page.locator('[data-demo-template-menu] > summary');
         // Different system fonts can wrap the same label. Force two lines so
         // this remains reproducible on both Windows and the Ubuntu CI runner.
@@ -117,8 +119,8 @@ test('two-line scene menu labels remain compact with full text and usable touch 
         await summary.click();
         await expect(page.locator('[data-demo-template-menu]')).toHaveJSProperty('open', true);
         await expect(page.locator('[data-demo-template-menu] a')).toHaveCount(3);
-    }
-});
+    });
+}
 
 for (const width of [320, 390]) {
     test(`trip map labels remain readable, separate and inside their maps at ${width}px`, async ({ page, baseURL }) => {

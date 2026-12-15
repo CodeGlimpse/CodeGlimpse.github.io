@@ -102,3 +102,34 @@ test('mobile brief controls stay in bounds and the real clipboard works', async 
     await page.getByRole('button', { name: '复制简报' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('目标: 小屏幕验证');
 });
+
+for (const [path, status] of [
+    ['/work-with-me/', /无法访问剪贴板/],
+    ['/en/work-with-me/', /Clipboard unavailable/i],
+]) {
+    test(`late clipboard rejection preserves keyboard focus at ${path}`, async ({ page }) => {
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+                writeText: () => new Promise((_, reject) => {
+                    window.rejectBriefWrite = () => reject(new Error('clipboard blocked'));
+                }),
+            } });
+        });
+        await page.goto(path);
+        const brief = page.locator('[data-project-brief]');
+        await brief.locator('textarea[data-brief-field]').first().fill('Synthetic requirement');
+        await brief.locator('[data-brief-preview]').click();
+        const copy = brief.locator('[data-brief-copy]');
+        const clear = brief.locator('[data-brief-clear]');
+        await copy.focus();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => page.evaluate(() => typeof window.rejectBriefWrite)).toBe('function');
+        await page.keyboard.press('Tab');
+        await expect(clear).toBeFocused();
+        await page.evaluate(() => window.rejectBriefWrite());
+        await expect(brief.getByRole('status')).toHaveText(status);
+        await expect(clear).toBeFocused({ timeout: 1000 });
+        await expect(brief.getByRole('status')).not.toHaveText(/The text is selected|已选中文字/);
+        await expect(brief.locator('[data-brief-output]')).toHaveValue(/Synthetic requirement/);
+    });
+}

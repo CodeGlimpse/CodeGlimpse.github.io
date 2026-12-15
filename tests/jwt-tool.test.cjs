@@ -36,3 +36,16 @@ test('rejects malformed Base64URL segments and invalid clocks', () => {
     assert.throws(() => jwt.decode('a!.b.c'), /Invalid JWT header/);
     assert.throws(() => jwt.decode(`${segment({ alg: 'none' })}.${segment({})}.`, 'now'), /Current time must be a finite number/);
 });
+
+test('compares fractional NumericDate claims without rounding the clock', () => {
+    const token = `${segment({ typ: 'JWT' })}.${segment({ nbf: 10.25, exp: 10.75 })}.`;
+    const cases = [
+        [10249, { expired: false, notActive: true }],
+        [10250, { expired: false, notActive: false }],
+        [10749, { expired: false, notActive: false }],
+        [10750, { expired: true, notActive: false }],
+    ];
+    for (const [clock, status] of cases) {
+        assert.deepEqual(jwt.decode(token, clock).status, status, `clock: ${clock} ms`);
+    }
+});

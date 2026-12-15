@@ -522,6 +522,32 @@ test.describe('online tools', () => {
         await expect(page.locator('#jwt-status')).toContainText('signature not verified');
     });
 
+    for (const { path, pending, decoded, expired } of [
+        { path: '/tools/jwt/', pending: '尚未生效', decoded: 'JWT 已解析', expired: '已过期' },
+        { path: '/en/tools/jwt/', pending: 'not active yet', decoded: 'JWT decoded', expired: 'is expired' },
+    ]) {
+        test(`JWT viewer uses fractional claim boundaries on ${path}`, async ({ page }) => {
+            const start = Date.UTC(2026, 0, 1);
+            const time = start / 1000;
+            const encode = (value) => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+            const sample = [encode({ typ: 'JWT' }), encode({ nbf: time + 0.25, exp: time + 0.75 }), ''].join('.');
+            await page.clock.setFixedTime(start + 249);
+            await page.goto(path);
+            await page.locator('#jwt-input').fill(sample);
+            const decode = page.locator('#jwt-decode');
+            const status = page.locator('#jwt-status');
+            await decode.click();
+            await expect(status).toContainText(pending);
+            await page.clock.setFixedTime(start + 250);
+            await decode.click();
+            await expect(status).toContainText(decoded);
+            await page.clock.setFixedTime(start + 750);
+            await decode.click();
+            await expect(status).toContainText(expired);
+            await expect(status).toContainText(path.startsWith('/en/') ? 'signature not verified' : '签名仍未验证');
+        });
+    }
+
     test('generates and validates version 4 UUIDs', async ({ page }) => {
         await page.goto('/tools/uuid/');
 

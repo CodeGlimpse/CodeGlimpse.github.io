@@ -27,4 +27,6 @@ JWT 解析器可以读取令牌中的 Header、Payload 以及 `iat`、`nbf`、`e
 
 - `iat`：令牌签发时间。
 - `nbf`：令牌在该时间之前不应生效。
-- `exp`：令牌在该时间之后视为过期。
+- `exp`：到达该时间即视为过期。
+
+解析时按浏览器时钟比较，保留 [JWT NumericDate](https://www.rfc-editor.org/rfc/rfc7519.html#section-2) 允许的小数秒。时间提示不能判断服务端是否会接受令牌。

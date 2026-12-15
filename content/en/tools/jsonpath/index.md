@@ -19,5 +19,6 @@ Supported syntax includes $, dot properties, array indexes, bracket properties, 
 ### Usage
 
 - Use $.users[*].name to query every user name.
-- Results include the matching path and value.
+- Use `$["a.b"]` or `$['a.b']` for a literal key containing a dot. `$["*"]` matches the key `*`, while `$[*]` matches every child.
+- Results include the matching path and value. Paste a path back into the query to select that exact value.
 - Invalid JSON or expressions show an inline error.

@@ -512,6 +512,47 @@ test.describe('online tools', () => {
         await expect(page.locator('#url-output')).toHaveValue('hello world+code');
     });
 
+    for (const { route, decodeError } of [
+        { route: '/tools/url/', decodeError: '无法解码' },
+        { route: '/en/tools/url/', decodeError: 'Unable to decode' },
+    ]) {
+        test('URL result requires current input and form mode on ' + route, async ({ page, context }) => {
+            await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.goto(route);
+            const input = page.locator('#url-input');
+            const output = page.locator('#url-output');
+            const panel = page.locator('#url-output-panel');
+            const copy = page.locator('#url-copy');
+            const decode = page.locator('#url-decode');
+            const encode = page.locator('#url-encode');
+            const form = page.locator('#url-form-mode');
+
+            await input.fill('cat+dog');
+            await decode.click();
+            await expect(output).toHaveValue('cat+dog');
+            await form.check();
+            await expect(panel).toBeHidden();
+            await expect(output).toHaveValue('');
+            await decode.click();
+            await expect(output).toHaveValue('cat dog');
+            await copy.click();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cat dog');
+
+            await input.fill('%GG');
+            await expect(panel).toHaveAttribute('aria-hidden', 'true');
+            await expect(output).toHaveValue('');
+            await expect(copy).toBeHidden();
+            await encode.click();
+            await expect(output).toHaveValue('%25GG');
+
+            await decode.click();
+            await expect(page.locator('#url-status')).toContainText(decodeError);
+            await expect(panel).toBeHidden();
+            await expect(output).toHaveValue('');
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cat dog');
+        });
+    }
+
     test('decodes JWT content while keeping the signature warning visible', async ({ page }) => {
         await page.goto('/en/tools/jwt/');
 
@@ -521,6 +562,32 @@ test.describe('online tools', () => {
         await expect(page.locator('#jwt-payload')).toHaveValue(/"name": "CodeGlimpse"/);
         await expect(page.locator('#jwt-status')).toContainText('signature not verified');
     });
+
+    for (const { path, pending, decoded, expired } of [
+        { path: '/tools/jwt/', pending: '尚未生效', decoded: 'JWT 已解析', expired: '已过期' },
+        { path: '/en/tools/jwt/', pending: 'not active yet', decoded: 'JWT decoded', expired: 'is expired' },
+    ]) {
+        test(`JWT viewer uses fractional claim boundaries on ${path}`, async ({ page }) => {
+            const start = Date.UTC(2026, 0, 1);
+            const time = start / 1000;
+            const encode = (value) => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+            const sample = [encode({ typ: 'JWT' }), encode({ nbf: time + 0.25, exp: time + 0.75 }), ''].join('.');
+            await page.clock.setFixedTime(start + 249);
+            await page.goto(path);
+            await page.locator('#jwt-input').fill(sample);
+            const decode = page.locator('#jwt-decode');
+            const status = page.locator('#jwt-status');
+            await decode.click();
+            await expect(status).toContainText(pending);
+            await page.clock.setFixedTime(start + 250);
+            await decode.click();
+            await expect(status).toContainText(decoded);
+            await page.clock.setFixedTime(start + 750);
+            await decode.click();
+            await expect(status).toContainText(expired);
+            await expect(status).toContainText(path.startsWith('/en/') ? 'signature not verified' : '签名仍未验证');
+        });
+    }
 
     test('generates and validates version 4 UUIDs', async ({ page }) => {
         await page.goto('/tools/uuid/');
@@ -570,6 +637,33 @@ test.describe('online tools', () => {
         );
         await expect(page.locator('#csv-status')).toContainText('Conversion complete');
     });
+
+    for (const route of ['/tools/csv/', '/en/tools/csv/']) {
+        test('round-trips explicitly empty CSV records on ' + route, async ({ page }) => {
+            await page.goto(route);
+            const input = page.locator('#csv-input');
+            const output = page.locator('#csv-output');
+            const convert = page.locator('#csv-convert');
+            await input.fill('name,note\nAda,keep\n\n,\nBo,keep\n');
+            await convert.click();
+            await expect(output).toBeVisible();
+            expect(JSON.parse(await output.inputValue())).toEqual([
+                { name: 'Ada', note: 'keep' }, { name: '', note: '' }, { name: 'Bo', note: 'keep' },
+            ]);
+
+            await page.locator('#csv-mode-json').click();
+            const original = [{ name: '' }, { name: 'Ada' }, { name: '' }];
+            await input.fill(JSON.stringify(original));
+            await convert.click();
+            const csvResult = 'name\n""\nAda\n""';
+            await expect(output).toHaveValue(csvResult);
+
+            await page.locator('#csv-mode-csv').click();
+            await input.fill(csvResult);
+            await convert.click();
+            expect(JSON.parse(await output.inputValue())).toEqual(original);
+        });
+    }
 
     test('encodes and decodes HTML entities as text', async ({ page }) => {
         await page.goto('/en/tools/html/');

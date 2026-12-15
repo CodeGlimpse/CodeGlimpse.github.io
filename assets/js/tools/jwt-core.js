@@ -67,7 +67,7 @@
         const issuedAt = numericDate(payload.iat);
         const expiresAt = numericDate(payload.exp);
         const notBefore = numericDate(payload.nbf);
-        const nowSeconds = Math.floor(now / 1000);
+        const nowSeconds = now / 1000;
 
         return {
             header,

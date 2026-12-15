@@ -23,6 +23,7 @@ Choose the conversion direction and delimiter, paste the content, and run the co
 
 - Comma, semicolon, tab, and pipe delimiters.
 - Quoted fields, escaped double quotes, and line breaks inside fields.
+- Bare blank lines are skipped. Rows with delimiters or explicitly quoted empty fields are retained. A single empty cell is exported as two double quotes.
 - CSV header names must be non-empty and unique.
 - The JSON root must be an array whose items are all objects or all arrays.
 

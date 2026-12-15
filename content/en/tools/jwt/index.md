@@ -27,4 +27,6 @@ This tool **does not verify JWT signatures**. A successful decode only confirms 
 
 - `iat` records when the token was issued.
 - `nbf` indicates when the token becomes active.
-- `exp` indicates when the token expires.
+- `exp` marks the time at which the token is already expired.
+
+Time comparisons on decode keep fractional seconds, as allowed by [JWT NumericDate](https://www.rfc-editor.org/rfc/rfc7519.html#section-2). They use your browser clock and do not indicate whether a server would accept the token.

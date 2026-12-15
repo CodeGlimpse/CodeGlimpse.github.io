@@ -22,3 +22,5 @@ In normal mode, `hello world+code` becomes `hello%20world%2Bcode`; form mode use
 - **Form mode** converts spaces to `+` when encoding and treats `+` as a space when decoding.
 
 The result is intended for an individual path segment or query parameter value. Structural characters in a complete URL should be handled according to their role.
+
+Editing the input, changing form mode, or encountering a conversion error clears the previous result. Run the conversion again before copying.

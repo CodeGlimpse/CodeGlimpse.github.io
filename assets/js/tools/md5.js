@@ -8,7 +8,7 @@
         'zh-cn': {
             labelInput: '输入内容',
             labelOutput: 'MD5 哈希值',
-            placeholderInput: '在此输入需要加密的文本...',
+            placeholderInput: '在此输入需要计算摘要的文本...',
             btnHash: '生成 (Generate)',
             btnClear: '清空内容',
             copyBtn: '复制结果',
@@ -17,6 +17,7 @@
             required: '请输入需要处理的内容',
             generated: 'MD5 已生成',
             caseLabel: '输出格式',
+            lineEndings: '换行格式',
             caseLower: '小写',
             caseUpper: '大写'
         },
@@ -32,6 +33,7 @@
             required: 'Enter content to process',
             generated: 'MD5 generated',
             caseLabel: 'Output Case',
+            lineEndings: 'Line endings',
             caseLower: 'Lowercase',
             caseUpper: 'Uppercase'
         }
@@ -229,6 +231,13 @@
                 <label class="tool-label" for="md5-input">${t.labelInput}</label>
                 <textarea id="md5-input" rows="8" placeholder="${t.placeholderInput}"></textarea>
             </div>
+            <div class="tool-field">
+                <label class="tool-label" for="md5-line-endings">${t.lineEndings}</label>
+                <select id="md5-line-endings" class="tool-input">
+                    <option value="lf">LF</option>
+                    <option value="crlf">CRLF (Windows)</option>
+                </select>
+            </div>
             <div class="button-group tool-actions tool-action-panel">
                 <button type="button" class="btn btn-primary tool-btn tool-btn--primary" id="md5-generate">${t.btnHash}</button>
                 <button type="button" class="btn btn-secondary tool-btn tool-btn--secondary" id="md5-clear">${t.btnClear}</button>
@@ -255,6 +264,7 @@
     const btnGenerate = document.getElementById('md5-generate');
     const btnClear = document.getElementById('md5-clear');
     const btnCopy = document.getElementById('md5-copy');
+    const lineEndings = document.getElementById('md5-line-endings');
     const caseRadios = document.getElementsByName('md5-case');
     const status = document.getElementById('md5-status');
     const toolLayout = container.querySelector('.tool-text-tool');
@@ -271,7 +281,9 @@
             if (announce) ui.setStatus(status, 'error', t.required);
             return;
         }
-        let hash = window.CodeGlimpseMd5.hash(str);
+        // Textarea values use LF, including when CRLF is pasted.
+        const hashInput = lineEndings.value === 'crlf' ? str.replace(/\n/g, '\r\n') : str;
+        let hash = window.CodeGlimpseMd5.hash(hashInput);
         const isUpper = document.getElementById('case-upper').checked;
         if (isUpper) {
             hash = hash.toUpperCase();
@@ -286,6 +298,7 @@
 
     btnGenerate.onclick = () => updateResult(true);
     input.oninput = () => updateResult(false);
+    lineEndings.onchange = () => updateResult(Boolean(input.value));
 
     caseRadios.forEach(radio => {
         radio.onchange = () => updateResult(false);

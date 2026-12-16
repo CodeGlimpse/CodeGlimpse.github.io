@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { createHash } = require('node:crypto');
 const { TOOL_IDS } = require('../scripts/tool-registry.cjs');
 
 const ANALYTICS_URL = /^https:\/\/(?:www\.googletagmanager\.com|www\.clarity\.ms|hm\.baidu\.com)\//i;
@@ -12,6 +13,28 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('online tools', () => {
+    for (const [path, label] of [['/en/tools/md5/', 'Line endings'], ['/tools/md5/', '换行格式']]) {
+        test(`MD5 explicitly selects LF or CRLF for ${path}`, async ({ page, context }) => {
+            await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.setViewportSize({ width: 320, height: 720 });
+            await page.goto(path);
+            const input = page.locator('#md5-input');
+            const output = page.locator('#md5-output');
+            const mode = page.getByLabel(label, { exact: true });
+            const digest = (text) => createHash('md5').update(text, 'utf8').digest('hex');
+            await input.fill('甲\r\n😀\r\n');
+            await expect(input).toHaveValue('甲\n😀\n');
+            await expect(output).toHaveValue(digest('甲\n😀\n'));
+            await expect(mode).toHaveValue('lf');
+            await mode.selectOption('crlf');
+            await expect(output).toHaveValue(digest('甲\r\n😀\r\n'));
+            await page.locator('#md5-copy').click();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(digest('甲\r\n😀\r\n'));
+            await mode.selectOption('lf');
+            await expect(output).toHaveValue(digest('甲\n😀\n'));
+        });
+    }
+
     test('exposes Google site verification only on homepages', async ({ page }) => {
         await page.goto('/');
         await expect(page.locator('meta[name="google-site-verification"]')).toHaveAttribute(

@@ -52,6 +52,8 @@
         const warnings = new Set();
         let severe = false;
         let genericError = false;
+        let seenStart = false;
+        let seenDone = false;
         let dispatched = 0;
 
         function warn(reason, blocksConclusion = false) {
@@ -84,6 +86,14 @@
                 return;
             }
 
+            if (seenDone && (type.startsWith('response.') || type === 'error')) warn('attempt-boundary', true);
+            if (type === 'response.created') {
+                // IDs may be absent in a sanitized capture. Do not combine
+                // a new lifecycle with an earlier start or terminal.
+                if (seenStart || terminalKinds.size || genericError) warn('attempt-boundary', true);
+                seenStart = true;
+            }
+
             if (type === 'error') {
                 genericError = true;
                 warn('error-event');
@@ -108,6 +118,11 @@
                 terminalKinds.add(terminal);
             }
             if (object(value)) noteResponse(value, Boolean(terminal));
+        }
+
+        function noteDone() {
+            seenDone = true;
+            warn('done-marker');
         }
 
         function noteSnapshot(value) {
@@ -137,7 +152,7 @@
             );
         }
 
-        return { noteEvent, noteSnapshot, warn, finish };
+        return { noteEvent, noteSnapshot, noteDone, warn, finish };
     }
 
     function inspectSSE(text) {
@@ -153,7 +168,7 @@
             if (!line) {
                 if (data.length) {
                     const joined = data.join('\n');
-                    if (joined === '[DONE]') captured.warn('done-marker');
+                    if (joined === '[DONE]') captured.noteDone();
                     else {
                         let payload;
                         try { payload = JSON.parse(joined); } catch { captured.warn('invalid-frame', true); }

@@ -181,3 +181,23 @@ test('report shape never reflects IDs, headers, text, raw reasoning, or error pa
     assert.doesNotMatch(JSON.stringify(report), /secret-demo-marker/);
     assert.doesNotMatch(JSON.stringify(readRequest(JSON.stringify({ model: marker, input: marker, reasoning: { effort: 'max' } }))), /secret-demo-marker/);
 });
+
+test('capture boundaries suppress completion and metadata without relying on IDs', () => {
+    const created = frame({ type: 'response.created', response: { status: 'in_progress' } });
+    const completed = frame(capture('completed', {
+        reasoning: { effort: 'medium' },
+        usage: { output_tokens_details: { reasoning_tokens: 5 } },
+    }));
+    const marker = 'data: [DONE]\n\n';
+    for (const text of [completed + created, created + created + completed, marker + completed, completed + marker + completed]) {
+        const result = sse(text);
+        assert.equal(result.status, 'ambiguous');
+        assert.ok(result.warnings.includes('attempt-boundary'));
+        assert.equal(result.responseEffort, 'not-shown');
+        assert.equal(result.reasoningTokens, null);
+    }
+    const valid = sse(created + completed + marker + ': heartbeat');
+    assert.equal(valid.status, 'completed');
+    assert.equal(valid.reasoningTokens, 5);
+    assert.deepEqual(valid.warnings, ['done-marker']);
+});

@@ -16,6 +16,11 @@
     const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
     const own = (value, key) => object(value) && Object.hasOwn(value, key) ? value[key] : undefined;
 
+    function isResponseEvent(value) {
+        const type = own(value, 'type');
+        return typeof type === 'string' && (type.startsWith('response.') || type === 'error');
+    }
+
     function bound(input) {
         if (typeof input !== 'string') return 'invalid-shape';
         if (input.length > MAX_BYTES || new TextEncoder().encode(input).length > MAX_BYTES) return 'too-large';
@@ -37,6 +42,9 @@
             return { status: 'invalid-json', effort: 'not-shown' };
         }
         if (!object(value)) return { status: 'invalid-shape', effort: 'not-shown' };
+        if (own(value, 'object') === 'response' || isResponseEvent(value)) {
+            return { status: 'response-not-request', effort: 'not-shown' };
+        }
         return { status: 'observed', effort: effort(own(own(value, 'reasoning'), 'effort')) };
     }
 
@@ -52,6 +60,8 @@
         const warnings = new Set();
         let severe = false;
         let genericError = false;
+        let seenStart = false;
+        let seenDone = false;
         let dispatched = 0;
 
         function warn(reason, blocksConclusion = false) {
@@ -84,6 +94,14 @@
                 return;
             }
 
+            if (seenDone && (type.startsWith('response.') || type === 'error')) warn('attempt-boundary', true);
+            if (type === 'response.created') {
+                // IDs may be absent in a sanitized capture. Do not combine
+                // a new lifecycle with an earlier start or terminal.
+                if (seenStart || terminalKinds.size || genericError) warn('attempt-boundary', true);
+                seenStart = true;
+            }
+
             if (type === 'error') {
                 genericError = true;
                 warn('error-event');
@@ -108,6 +126,11 @@
                 terminalKinds.add(terminal);
             }
             if (object(value)) noteResponse(value, Boolean(terminal));
+        }
+
+        function noteDone() {
+            seenDone = true;
+            warn('done-marker');
         }
 
         function noteSnapshot(value) {
@@ -137,7 +160,7 @@
             );
         }
 
-        return { noteEvent, noteSnapshot, warn, finish };
+        return { noteEvent, noteSnapshot, noteDone, warn, finish };
     }
 
     function inspectSSE(text) {
@@ -153,7 +176,7 @@
             if (!line) {
                 if (data.length) {
                     const joined = data.join('\n');
-                    if (joined === '[DONE]') captured.warn('done-marker');
+                    if (joined === '[DONE]') captured.noteDone();
                     else {
                         let payload;
                         try { payload = JSON.parse(joined); } catch { captured.warn('invalid-frame', true); }
@@ -192,13 +215,12 @@
 
         const captured = collect();
         if (own(value, 'object') === 'response') return captured.finish(captured.noteSnapshot(value));
-        if (typeof own(value, 'type') === 'string'
-            && (value.type.startsWith('response.') || value.type === 'error')) {
+        if (isResponseEvent(value)) {
             captured.noteEvent(value);
             return captured.finish();
         }
         return report('invalid-shape');
     }
 
-    return Object.freeze({ inspectResponse, readRequest, MAX_BYTES, MAX_LINES, MAX_TOKENS });
+    return Object.freeze({ inspectResponse, readRequest, inputLimitError: bound, MAX_BYTES, MAX_LINES, MAX_TOKENS });
 });

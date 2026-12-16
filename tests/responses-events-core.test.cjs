@@ -118,6 +118,24 @@ test('mode choice does not silently reinterpret JSON as SSE or stream text as JS
     assert.equal(inspectResponse(JSON.stringify(capture('completed')), 'other').status, 'invalid-shape');
 });
 
+test('the request reader does not infer requested effort from an obvious response', () => {
+    const marker = 'synthetic-request-mixup';
+    for (const value of [
+        { object: 'response', status: 'completed', id: marker, reasoning: { effort: 'high' } },
+        { object: 'response', status: 'queued' },
+        capture('completed', { reasoning: { effort: 'high' } }),
+        { type: 'response.created', response: { reasoning: { effort: 'low' } } },
+        { type: 'error', message: marker },
+    ]) {
+        assert.deepEqual(readRequest(JSON.stringify(value)), { status: 'response-not-request', effort: 'not-shown' });
+    }
+    assert.deepEqual(readRequest('{"input":[{"type":"message","role":"user"}],"reasoning":{"effort":"low"}}'),
+        { status: 'observed', effort: 'low' });
+    assert.equal(json({ object: 'response', status: 'completed', reasoning: { effort: 'high' } }).responseEffort, 'high');
+    assert.equal(json(capture('completed')).status, 'completed');
+    assert.equal(json({ type: 'error' }).status, 'error-event');
+});
+
 test('request effort, response effort and observed zero tokens are independent fields', () => {
     assert.deepEqual(readRequest('{"reasoning":{"effort":"high"}}'), { status: 'observed', effort: 'high' });
     const result = json(capture('incomplete', { reasoning: { effort: 'low' }, usage: { output_tokens_details: { reasoning_tokens: 0 } } }));
@@ -180,4 +198,24 @@ test('report shape never reflects IDs, headers, text, raw reasoning, or error pa
     assert.deepEqual(Object.keys(report).sort(), ['events', 'reasoningTokens', 'responseEffort', 'status', 'warnings']);
     assert.doesNotMatch(JSON.stringify(report), /secret-demo-marker/);
     assert.doesNotMatch(JSON.stringify(readRequest(JSON.stringify({ model: marker, input: marker, reasoning: { effort: 'max' } }))), /secret-demo-marker/);
+});
+
+test('capture boundaries suppress completion and metadata without relying on IDs', () => {
+    const created = frame({ type: 'response.created', response: { status: 'in_progress' } });
+    const completed = frame(capture('completed', {
+        reasoning: { effort: 'medium' },
+        usage: { output_tokens_details: { reasoning_tokens: 5 } },
+    }));
+    const marker = 'data: [DONE]\n\n';
+    for (const text of [completed + created, created + created + completed, marker + completed, completed + marker + completed]) {
+        const result = sse(text);
+        assert.equal(result.status, 'ambiguous');
+        assert.ok(result.warnings.includes('attempt-boundary'));
+        assert.equal(result.responseEffort, 'not-shown');
+        assert.equal(result.reasoningTokens, null);
+    }
+    const valid = sse(created + completed + marker + ': heartbeat');
+    assert.equal(valid.status, 'completed');
+    assert.equal(valid.reasoningTokens, 5);
+    assert.deepEqual(valid.warnings, ['done-marker']);
 });

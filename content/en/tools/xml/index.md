@@ -20,5 +20,5 @@ Enter XML with one root element and choose Format, Minify, or Validate. DOCTYPE 
 
 - Format adjusts indentation in element-only containers, using two spaces by default.
 - Minify removes layout whitespace in element-only containers while preserving mixed text, CDATA, text-only nodes, and `xml:space="preserve"` regions.
-- Serialization may normalize attribute quotes and empty-element syntax; original byte formatting is not preserved.
+- Only XML’s four layout whitespace characters (space, tab, CR, LF) are treated as indentation; non-breaking and ideographic spaces in text are preserved. Serialization may normalize attribute quotes and empty-element syntax; original byte formatting is not preserved.
 - Syntax errors include unclosed tags, unquoted attributes, and duplicate attributes.

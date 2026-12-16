@@ -27,15 +27,20 @@
         return true;
     }
 
+    // XML 1.0 defines layout whitespace as space, tab, CR and LF only.
+    function isXmlWhitespace(text) {
+        return !/[^ \t\r\n]/.test(text);
+    }
+
     function arrangeElement(element, pretty, padding, depth = 0) {
         const children = Array.from(element.childNodes);
         // An inherited preserve region or any mixed text content is left intact,
         // including descendants, so formatting cannot change its text value.
         if (element.getAttribute('xml:space') === 'preserve'
-            || children.some((node) => node.nodeType === 4 || (node.nodeType === 3 && /\S/.test(node.data)))) return;
+            || children.some((node) => node.nodeType === 4 || (node.nodeType === 3 && !isXmlWhitespace(node.data)))) return;
         if (!children.some((node) => node.nodeType === 1)) return;
         for (const child of children) {
-            if (child.nodeType === 3 && !/\S/.test(child.data)) element.removeChild(child);
+            if (child.nodeType === 3 && isXmlWhitespace(child.data)) element.removeChild(child);
         }
         for (const child of Array.from(element.childNodes)) {
             if (child.nodeType === 1) arrangeElement(child, pretty, padding, depth + 1);
@@ -52,7 +57,7 @@
         const document = parseXml(input);
         arrangeElement(document.documentElement, pretty, ' '.repeat(width));
         for (const child of Array.from(document.childNodes)) {
-            if (child.nodeType === 3 && !/\S/.test(child.data)) document.removeChild(child);
+            if (child.nodeType === 3 && isXmlWhitespace(child.data)) document.removeChild(child);
         }
         if (pretty) {
             for (const child of Array.from(document.childNodes).slice(1)) {

@@ -20,6 +20,8 @@ const checks = [
     { path: '/en/tools/', status: 200, html: true, language: 'en' },
     { path: '/links/', status: 200, html: true, language: 'zh-cn' },
     { path: '/en/links/', status: 200, html: true, language: 'en' },
+    { path: '/work-with-me/', status: 200, html: true, language: 'zh-cn', analytics: false, projectBrief: true },
+    { path: '/en/work-with-me/', status: 200, html: true, language: 'en', analytics: false, projectBrief: true },
     { path: '/about/', status: 200, html: true, language: 'zh-cn' },
     { path: '/en/about/', status: 200, html: true, language: 'en' },
     { path: '/series/', status: 200, html: true, language: 'zh-cn' },
@@ -69,7 +71,7 @@ for (const language of ['zh-cn', 'en']) {
 
 for (const check of checks) {
     if (check.html) {
-        check.analytics = !TOOL_REGISTRY[check.toolId]?.localCapture;
+        check.analytics ??= !TOOL_REGISTRY[check.toolId]?.localCapture;
         check.provenance = true;
     }
 }
@@ -365,6 +367,17 @@ function validateResponse(check, status, body, pageUrl = null, options = {}) {
             if (!findTag(body, 'input', attributes => attributes.id === 'game-search' && attributes.type === 'search')) errors.push('missing game search input');
             if (!findTag(body, 'script', attributes => /^\/js\/game-catalog\.[a-f0-9]{64}\.js$/.test(attributes.src || ''))) errors.push('missing local game search script');
             if (/\/js\/games\//.test(body)) errors.push('catalog must not load game code');
+        }
+        if (check.projectBrief) {
+            if (!findTag(body, 'section', attributes => Object.hasOwn(attributes, 'data-project-brief'))) {
+                errors.push('missing project brief builder');
+            }
+            if (!findTag(body, 'script', attributes => /^\/js\/project-brief\.min\.[a-f0-9]{64}\.js$/.test(attributes.src || ''))) {
+                errors.push('missing fingerprinted local project brief script');
+            }
+            if (/data-codeglimpse-analytics-(?:config|provider)|codeglimpse-privacy-notice|\/js\/analytics(?:-privacy)?\./i.test(body)) {
+                errors.push('project inquiry page must not load analytics');
+            }
         }
         if (check.analytics && !localCapture) {
             if (!/data-codeglimpse-analytics-config/i.test(body)) {

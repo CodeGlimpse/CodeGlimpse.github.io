@@ -153,24 +153,33 @@
     const ui = window.CodeGlimpseToolUi;
     let generationToken = 0;
 
+    function hideResult() {
+        output.value = '';
+        resultGroup.hidden = true;
+        resultGroup.setAttribute('aria-hidden', 'true');
+        btnCopy.disabled = true;
+        ui.setOutputState(toolLayout, 'empty');
+    }
+
+    function clearBusy() {
+        btnGenerate.disabled = false;
+        container.removeAttribute('aria-busy');
+    }
+
     async function generateHash(announce = false) {
+        const requestToken = ++generationToken;
+        hideResult();
         const str = input.value;
         if (!str) {
-            generationToken += 1;
-            output.value = '';
-            resultGroup.hidden = true;
-            resultGroup.setAttribute('aria-hidden', 'true');
-            btnCopy.disabled = true;
-            ui.setOutputState(toolLayout, 'empty');
-            if (announce) ui.setStatus(status, 'error', t.required);
+            clearBusy();
+            ui.setStatus(status, announce ? 'error' : '', announce ? t.required : '');
             return;
         }
 
         const algo = algoSelect.value;
-        const requestToken = ++generationToken;
         btnGenerate.disabled = true;
         container.setAttribute('aria-busy', 'true');
-        if (announce) ui.setStatus(status, 'info', t.processing);
+        ui.setStatus(status, announce ? 'info' : '', announce ? t.processing : '');
 
         try {
             let hashHex = await window.CodeGlimpseSha.digest(str, algo);
@@ -190,17 +199,9 @@
         } catch (e) {
             if (requestToken !== generationToken) return;
             console.error(e);
-            output.value = '';
-            resultGroup.hidden = true;
-            resultGroup.setAttribute('aria-hidden', 'true');
-            btnCopy.disabled = true;
-            ui.setOutputState(toolLayout, 'empty');
             ui.setStatus(status, 'error', t.errorAlgo);
         } finally {
-            if (requestToken === generationToken) {
-                btnGenerate.disabled = false;
-                container.removeAttribute('aria-busy');
-            }
+            if (requestToken === generationToken) clearBusy();
         }
     }
 
@@ -213,25 +214,24 @@
 
     btnClear.onclick = () => {
         input.value = '';
-        output.value = '';
         generationToken += 1;
-        resultGroup.hidden = true;
-        resultGroup.setAttribute('aria-hidden', 'true');
-        btnGenerate.disabled = false;
-        btnCopy.disabled = true;
-        container.removeAttribute('aria-busy');
-        ui.setOutputState(toolLayout, 'empty');
+        hideResult();
+        clearBusy();
         ui.setStatus(status, '', '');
         input.focus();
     };
 
-    btnCopy.onclick = () => {
-        ui.copy({
-            button: btnCopy,
+    btnCopy.onclick = async () => {
+        if (btnCopy.disabled || !output.value) return;
+        const requestToken = generationToken;
+        btnCopy.disabled = true;
+        const copied = await ui.copy({
             value: output.value,
-            status,
             messages: { empty: t.required, copied: t.copied, copyFailed: t.copyFailed }
         });
+        if (requestToken !== generationToken) return;
+        btnCopy.disabled = false;
+        ui.setStatus(status, copied ? 'success' : 'error', copied ? t.copied : t.copyFailed);
     };
 
     ui.bindShortcut(input, () => generateHash(true));

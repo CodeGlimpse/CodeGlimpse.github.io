@@ -275,6 +275,7 @@
         const buttons = container.querySelectorAll('[data-action]');
         const copyButton = container.querySelector('[data-action="copy"]');
         const ui = window.CodeGlimpseToolUi;
+        let outputRevision = 0;
 
         function setStatus(type, message) {
             ui.setStatus(status, type, message);
@@ -284,6 +285,17 @@
             copyButton.disabled = !output.value;
         }
 
+        function invalidateOutput() {
+            outputRevision += 1;
+            output.value = '';
+            updateCopyState();
+        }
+
+        function resetOnEdit() {
+            invalidateOutput();
+            setStatus('', '');
+        }
+
         function requireInput() {
             if (input.value.trim()) return true;
             setStatus('error', messages.required);
@@ -291,6 +303,13 @@
         }
 
         function run(action) {
+            if (action === 'copy') {
+                copyOutput();
+                return;
+            }
+
+            invalidateOutput();
+
             if (action === 'example') {
                 input.value = JSON.stringify({
                     name: 'Fernweh',
@@ -299,23 +318,14 @@
                     enabled: true,
                     metadata: { version: 1 }
                 }, null, 2);
-                output.value = '';
                 setStatus('success', messages.exampleLoaded);
-                updateCopyState();
                 return;
             }
 
             if (action === 'clear') {
                 input.value = '';
-                output.value = '';
                 setStatus('success', messages.cleared);
-                updateCopyState();
                 input.focus();
-                return;
-            }
-
-            if (action === 'copy') {
-                copyOutput();
                 return;
             }
 
@@ -344,20 +354,22 @@
                     ? `${messages.invalidEscaped}: ${error.message}`
                     : getErrorMessage(error, input.value, messages);
                 setStatus('error', errorText);
-                output.value = '';
-                updateCopyState();
             }
         }
 
         async function copyOutput() {
-            await ui.copy({
-                button: copyButton,
-                value: output.value,
-                status,
-                messages: { empty: messages.required, copied: messages.copied, copyFailed: messages.copyFailed }
-            });
+            if (copyButton.disabled || !output.value) return;
+            const revision = outputRevision;
+            copyButton.disabled = true;
+            const copied = await ui.copy({ value: output.value, messages });
+            // The clipboard request may outlive edits or a newer result.
+            if (revision !== outputRevision) return;
+            updateCopyState();
+            setStatus(copied ? 'success' : 'error', copied ? messages.copied : messages.copyFailed);
         }
 
+        input.addEventListener('input', resetOnEdit);
+        indentSelect.addEventListener('change', resetOnEdit);
         buttons.forEach((button) => {
             button.addEventListener('click', () => run(button.dataset.action));
         });

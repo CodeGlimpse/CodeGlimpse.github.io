@@ -219,3 +219,25 @@ test('capture boundaries suppress completion and metadata without relying on IDs
     assert.equal(valid.reasoningTokens, 5);
     assert.deepEqual(valid.warnings, ['done-marker']);
 });
+
+test('later nonterminal Responses events make a terminal capture ambiguous without a second start', () => {
+    const progress = frame({ type: 'response.output_text.delta', sequence_number: 2,
+        item_id: 'fixture-item-only', delta: 'fixture-output-only' });
+    for (const kind of ['completed', 'failed', 'incomplete']) {
+        const end = frame({ ...capture(kind, {
+            reasoning: { effort: 'high' },
+            usage: { output_tokens_details: { reasoning_tokens: 321 } },
+        }), sequence_number: 40 });
+        assert.deepEqual(sse(end + progress), {
+            status: 'ambiguous', warnings: ['attempt-boundary'], events: 2,
+            responseEffort: 'not-shown', reasoningTokens: null,
+        });
+        for (const isolated of [progress + end, end + ': heartbeat\n\n', end + end]) {
+            const result = sse(isolated);
+            assert.equal(result.status, kind);
+            assert.equal(result.responseEffort, 'high');
+            assert.equal(result.reasoningTokens, 321);
+            assert.deepEqual(result.warnings, []);
+        }
+    }
+});

@@ -111,6 +111,9 @@
             if (!type.startsWith('response.')) return;
             const value = own(payload, 'response');
             const terminal = TERMINALS.get(type);
+            // A later nonterminal event may be an out-of-order or partial capture.
+            // Do not attach the earlier terminal's evidence to the whole record.
+            if (terminalKinds.size && !terminal) warn('attempt-boundary', true);
             if (terminal) {
                 if (!object(value)) {
                     warn('invalid-terminal', true);

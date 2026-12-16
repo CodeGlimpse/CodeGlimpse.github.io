@@ -72,8 +72,27 @@
         return parseYaml(input);
     }
 
+    function rejectDuplicateJsonKeys(input) {
+        // JSON.parse has already validated the grammar, but it silently keeps
+        // only the final value for duplicate keys. Scan complete string tokens
+        // so braces and apparent keys inside values cannot alter object scope.
+        const objects = [];
+        for (const [, quoted, colon, brace] of input.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|([{}])/g)) {
+            if (brace === '{') objects.push(new Set());
+            else if (brace === '}') objects.pop();
+            else if (colon) {
+                const key = JSON.parse(quoted);
+                const keys = objects.at(-1);
+                if (keys.has(key)) throw new SyntaxError('Duplicate JSON object key');
+                keys.add(key);
+            }
+        }
+    }
+
     function jsonToYaml(input, indent = 2) {
-        const value = typeof input === 'string' ? JSON.parse(input) : input;
+        if (typeof input !== 'string') return stringifyYaml(input, indent);
+        const value = JSON.parse(input);
+        rejectDuplicateJsonKeys(input);
         return stringifyYaml(value, indent);
     }
 

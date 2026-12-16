@@ -6,12 +6,12 @@
         yamlToJson: 'YAML 转 JSON', jsonToYaml: 'JSON 转 YAML', inputYaml: '输入 YAML', inputJson: '输入 JSON',
         outputJson: 'JSON 结果', outputYaml: 'YAML 结果', placeholderYaml: 'name: CodeGlimpse\nitems:\n  - JSON\n  - YAML',
         placeholderJson: '{\n  "name": "CodeGlimpse"\n}', convert: '转换', clear: '清空', copy: '复制结果', download: '下载结果',
-        required: '请输入内容', complete: '转换完成', failed: '转换失败', copied: '已复制', copyFailed: '复制失败，请手动复制'
+        required: '请输入内容', duplicateJsonKey: 'JSON 对象含重复键', complete: '转换完成', failed: '转换失败', copied: '已复制', copyFailed: '复制失败，请手动复制'
     } : {
         yamlToJson: 'YAML to JSON', jsonToYaml: 'JSON to YAML', inputYaml: 'Input YAML', inputJson: 'Input JSON',
         outputJson: 'JSON result', outputYaml: 'YAML result', placeholderYaml: 'name: CodeGlimpse\nitems:\n  - JSON\n  - YAML',
         placeholderJson: '{\n  "name": "CodeGlimpse"\n}', convert: 'Convert', clear: 'Clear', copy: 'Copy result', download: 'Download result',
-        required: 'Enter content', complete: 'Conversion complete', failed: 'Conversion failed', copied: 'Copied', copyFailed: 'Copy failed; please copy manually'
+        required: 'Enter content', duplicateJsonKey: 'Duplicate JSON object key', complete: 'Conversion complete', failed: 'Conversion failed', copied: 'Copied', copyFailed: 'Copy failed; please copy manually'
     };
 
     container.innerHTML = [
@@ -59,10 +59,11 @@
             ui.setOutputState(tool, 'ready');
             ui.setStatus(status, 'success', t.complete);
         } catch (error) {
+            output.value = '';
             outputPanel.hidden = true;
             outputPanel.setAttribute('aria-hidden', 'true');
             ui.setOutputState(tool, 'empty');
-            ui.setStatus(status, 'error', t.failed + ': ' + error.message);
+            ui.setStatus(status, 'error', t.failed + ': ' + (error.message === 'Duplicate JSON object key' ? t.duplicateJsonKey : error.message));
         }
     }
 

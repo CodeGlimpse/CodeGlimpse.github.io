@@ -16,7 +16,7 @@ The YAML and JSON converter helps organize configuration files and API examples 
 
 Supports JSON-compatible YAML 1.2 values: string-keyed mappings, arrays, strings, finite numbers, booleans, and null, including nested structures and empty collections. Conversion preserves values, but not comments or the original layout.
 
-Duplicate keys, anchors, aliases, explicit tags, multiple documents, non-string keys, and non-finite numbers are rejected. Numbers outside JavaScript's safe integer range are also rejected; quote large integers as strings when exact preservation is required.
+Duplicate object keys are rejected in both directions rather than silently keeping the last value. Anchors, aliases, explicit tags, multiple documents, non-string keys, and non-finite numbers are rejected. Numbers outside JavaScript's safe integer range are also rejected; quote large integers as strings when exact preservation is required.
 
 ### Usage
 

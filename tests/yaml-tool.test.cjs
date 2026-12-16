@@ -44,3 +44,18 @@ test('rejects ambiguous or unsupported YAML without losing data', () => {
     ]) assert.throws(() => yaml.parseYaml(input), SyntaxError, input);
     assert.throws(() => yaml.jsonToYaml('{"value":9007199254740993}'), SyntaxError);
 });
+
+test('rejects repeated JSON keys before values can be silently overwritten', () => {
+    for (const input of [
+        '{"name":"first","name":"second"}',
+        '{"outside":[{"x":1,"\u0078":2}]}',
+        '{"\uD83D\uDE00":1,"😀":2}',
+        '{"__proto__":1,"__proto__":2}',
+        '{"":1,"":2}',
+    ]) assert.throws(() => yaml.jsonToYaml(input), /Duplicate JSON object key/);
+});
+
+test('matches key identity only within the same object and not within string contents', () => {
+    const raw = String.raw`{"x":{"x":1},"items":[{"key":1},{"key":2}],"notes":"{\"x\":3,\"x\":4}","a\"b":5,"slash\\":6,"name":7,"Name":8}`;
+    assert.deepEqual(yaml.yamlToJson(yaml.jsonToYaml(raw)), JSON.parse(raw));
+});

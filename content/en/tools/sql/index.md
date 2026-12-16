@@ -20,5 +20,5 @@ This is a lightweight lexical formatter. It does not connect to a database or va
 
 - Format breaks clauses and logical conditions onto separate lines.
 - Minify removes unnecessary whitespace.
-- Strings, quoted identifiers, parameter placeholders, and comments are preserved, including the newline after a line comment.
+- Strings, quoted identifiers, parameter placeholders, and comments are preserved, including the newline after a line comment or between continued string literals. PostgreSQL dollar-quoted text, including tags such as `$说明$`, stays intact.
 - Unclosed quotes or comments and unsupported characters produce an error instead of being silently discarded. Database semantics are not validated.

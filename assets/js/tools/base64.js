@@ -12,11 +12,13 @@
             btnEncode: '编码 (Encode)',
             btnDecode: '解码 (Decode)',
             btnClear: '清空内容',
-            errorInvalid: '错误：无效的 Base64 编码',
+            errorInvalid: '错误：无效的 Base64 编码或结果不是 UTF-8 文本',
+            encodeError: '错误：输入不是有效的 Unicode 文本',
             required: '请输入需要处理的内容',
             encoded: '编码完成',
             decoded: '解码完成',
             copyBtn: '复制结果',
+            downloadBtn: '下载 UTF-8 文本',
             copied: '已复制',
             copyFailed: '复制失败，请手动复制'
         },
@@ -27,11 +29,13 @@
             btnEncode: 'Encode',
             btnDecode: 'Decode',
             btnClear: 'Clear',
-            errorInvalid: 'Error: Invalid Base64 string',
+            errorInvalid: 'Error: Invalid Base64 string or decoded data is not UTF-8 text',
+            encodeError: 'Error: Input is not valid Unicode text',
             required: 'Enter content to process',
             encoded: 'Encoding complete',
             decoded: 'Decoding complete',
             copyBtn: 'Copy Result',
+            downloadBtn: 'Download UTF-8 text',
             copied: 'Copied',
             copyFailed: 'Copy failed; please copy manually'
         }
@@ -102,6 +106,7 @@
                 <label class="tool-label" for="base64-output">${t.labelOutput}</label>
                 <textarea id="base64-output" rows="8" readonly></textarea>
                 <button type="button" class="btn-copy tool-btn tool-btn--copy" id="base64-copy" aria-label="${t.copyBtn}">${t.copyBtn}</button>
+                <button type="button" class="btn btn-secondary tool-btn tool-btn--secondary" id="base64-download">${t.downloadBtn}</button>
             </div>
         </div>
     `;
@@ -113,20 +118,41 @@
     const btnDecode = document.getElementById('base64-decode');
     const btnClear = document.getElementById('base64-clear');
     const btnCopy = document.getElementById('base64-copy');
+    const btnDownload = document.getElementById('base64-download');
     const status = document.getElementById('base64-status');
     const ui = window.CodeGlimpseToolUi;
 
+    const workbench = container.querySelector('.tool-text-tool');
+    // The textarea preview normalizes CRLF and CR. Keep the actual result
+    // separate so the UTF-8 download preserves the decoded text exactly.
+    let result = null;
+
+    function resetResult() {
+        result = null;
+        output.value = '';
+        resultGroup.hidden = true;
+        resultGroup.setAttribute('aria-hidden', 'true');
+        ui.setOutputState(workbench, 'empty');
+    }
+
     const showResult = (val) => {
+        result = val;
         output.value = val;
         resultGroup.hidden = false;
         resultGroup.setAttribute('aria-hidden', 'false');
-        ui.setOutputState(container.querySelector('.tool-text-tool'), 'ready');
+        ui.setOutputState(workbench, 'ready');
         setTimeout(() => {
             output.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }, 50);
     };
 
+    input.addEventListener('input', () => {
+        resetResult();
+        ui.setStatus(status, '', '');
+    });
+
     btnEncode.onclick = () => {
+        resetResult();
         const str = input.value;
         if (!str) {
             ui.setStatus(status, 'error', t.required);
@@ -136,11 +162,12 @@
             showResult(window.CodeGlimpseBase64.encode(str));
             ui.setStatus(status, 'success', t.encoded);
         } catch (e) {
-            console.error(e);
+            ui.setStatus(status, 'error', t.encodeError);
         }
     };
 
     btnDecode.onclick = () => {
+        resetResult();
         const str = input.value.trim();
         if (!str) {
             ui.setStatus(status, 'error', t.required);
@@ -150,31 +177,29 @@
             showResult(window.CodeGlimpseBase64.decode(str));
             ui.setStatus(status, 'success', t.decoded);
         } catch (e) {
-            output.value = '';
-            resultGroup.hidden = true;
-            resultGroup.setAttribute('aria-hidden', 'true');
-            ui.setOutputState(container.querySelector('.tool-text-tool'), 'empty');
             ui.setStatus(status, 'error', t.errorInvalid);
         }
     };
 
     btnClear.onclick = () => {
         input.value = '';
-        output.value = '';
-        resultGroup.hidden = true;
-        resultGroup.setAttribute('aria-hidden', 'true');
-        ui.setOutputState(container.querySelector('.tool-text-tool'), 'empty');
+        resetResult();
         ui.setStatus(status, '', '');
         input.focus();
     };
 
     btnCopy.onclick = () => {
+        if (result === null) return;
         ui.copy({
             button: btnCopy,
-            value: output.value,
+            value: result,
             status,
             messages: { empty: t.required, copied: t.copied, copyFailed: t.copyFailed }
         });
+    };
+
+    btnDownload.onclick = () => {
+        if (result !== null) ui.download('base64-result.txt', result);
     };
 
     ui.bindShortcut(input, () => btnEncode.click());

@@ -16,6 +16,11 @@
     const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
     const own = (value, key) => object(value) && Object.hasOwn(value, key) ? value[key] : undefined;
 
+    function responseId(value) {
+        const id = own(value, 'id');
+        return typeof id === 'string' && id.trim() ? id : null;
+    }
+
     function isResponseEvent(value) {
         const type = own(value, 'type');
         return typeof type === 'string' && (type.startsWith('response.') || type === 'error');
@@ -63,6 +68,7 @@
         let seenStart = false;
         let seenDone = false;
         let dispatched = 0;
+        let previousTerminalId;
 
         function warn(reason, blocksConclusion = false) {
             warnings.add(reason);
@@ -70,8 +76,8 @@
         }
 
         function noteResponse(value, terminal) {
-            const id = own(value, 'id');
-            if (typeof id === 'string' && id) ids.add(id);
+            const id = responseId(value);
+            if (id !== null) ids.add(id);
             const foundEffort = effort(own(own(value, 'reasoning'), 'effort'));
             if (foundEffort !== 'not-shown') returnedEfforts.add(foundEffort);
             if (!terminal) return;
@@ -126,6 +132,13 @@
                     warn('status-mismatch', true);
                     return;
                 }
+                const terminalId = responseId(value);
+                // Same-kind endings without IDs could be separate redacted attempts.
+                // Keep known same-ID duplicates, but do not pool unknown endings.
+                if (previousTerminalId !== undefined && (previousTerminalId === null || terminalId === null)) {
+                    warn('attempt-boundary', true);
+                }
+                previousTerminalId = terminalId;
                 terminalKinds.add(terminal);
             }
             if (object(value)) noteResponse(value, Boolean(terminal));

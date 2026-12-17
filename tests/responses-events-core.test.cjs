@@ -81,6 +81,18 @@ test('same-kind duplicates do not turn a valid ending into a separate ending', (
     assert.deepEqual(result.warnings, []);
 });
 
+test('same-kind endings need IDs before their evidence can be pooled', () => {
+    const usage = { output_tokens_details: { reasoning_tokens: 23 } };
+    for (const [first, second] of [[undefined, undefined], ['one', undefined], [null, 'one'], [' ', 'one']]) {
+        const result = sse(frame(capture('completed', { id: first, reasoning: { effort: 'high' }, usage }))
+            + frame(capture('completed', { id: second })));
+        assert.deepEqual(result, {
+            status: 'ambiguous', warnings: ['attempt-boundary'], events: 2,
+            responseEffort: 'not-shown', reasoningTokens: null,
+        });
+    }
+});
+
 test('mixed response IDs or different terminal states suppress interpretation and metadata', () => {
     for (const input of [
         frame({ type: 'response.created', response: { id: 'private-A' } }) + frame(capture('completed', { id: 'private-B', reasoning: { effort: 'high' } })),
@@ -225,6 +237,7 @@ test('later nonterminal Responses events make a terminal capture ambiguous witho
         item_id: 'fixture-item-only', delta: 'fixture-output-only' });
     for (const kind of ['completed', 'failed', 'incomplete']) {
         const end = frame({ ...capture(kind, {
+            id: 'synthetic-same-attempt',
             reasoning: { effort: 'high' },
             usage: { output_tokens_details: { reasoning_tokens: 321 } },
         }), sequence_number: 40 });

@@ -432,3 +432,26 @@ test('slow local file imports cannot replace a newer file, edit, or cleared edit
     await expect(editor).toHaveValue('');
     await expect(status).toBeEmpty();
 });
+
+
+for (const [locale, url, warning] of [
+    ['中文', privatePage, /请分开检查每次请求/],
+    ['English', '/en' + privatePage, /Inspect each attempt separately/],
+]) {
+    test('does not pool anonymous endings in ' + locale, async ({ page }) => {
+        await page.goto(url);
+        const marker = 'synthetic-unused-output-937';
+        const first = completed(23);
+        first.response.output = [marker];
+        const last = { type: 'response.completed', response: { object: 'response', status: 'completed' } };
+        await page.locator('[data-response-input]').fill(sse(first) + sse(last));
+        await page.locator('[data-response-run]').click();
+        await expect(page.locator('[data-response-status]')).toContainText(/证据有冲突|terminal evidence conflicts/);
+        await expect(page.locator('[data-response-warnings]')).toContainText(warning);
+        const report = page.locator('[data-response-summary]');
+        await report.locator('summary').click();
+        const preview = await page.locator('[data-response-summary-text]').inputValue();
+        expect(preview).toMatch(warning);
+        expect(preview).not.toMatch(/23|medium|synthetic-unused-output/);
+    });
+}

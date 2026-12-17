@@ -32,17 +32,28 @@
             <div class="tool-field tool-output-panel" id="html-output-panel" hidden aria-hidden="true">
                 <label class="tool-label" for="html-output">${t.output}</label>
                 <textarea class="tool-input tool-code-input" id="html-output" rows="9" readonly></textarea>
-                <button type="button" class="tool-btn tool-btn--copy" id="html-copy">${t.copy}</button>
+                <button type="button" class="tool-btn tool-btn--copy" id="html-copy" disabled>${t.copy}</button>
             </div>
         </div>
     `;
 
     const input = document.getElementById('html-input');
     const output = document.getElementById('html-output');
+    const nonAscii = document.getElementById('html-non-ascii');
+    const copyButton = document.getElementById('html-copy');
     const outputPanel = document.getElementById('html-output-panel');
     const status = document.getElementById('html-status');
     const tool = container.querySelector('.tool-text-tool');
     const ui = window.CodeGlimpseToolUi;
+
+    function clearOutput() {
+        output.value = '';
+        outputPanel.hidden = true;
+        outputPanel.setAttribute('aria-hidden', 'true');
+        copyButton.disabled = true;
+        ui.setOutputState(tool, 'empty');
+        ui.setStatus(status, '', '');
+    }
 
     function process(mode) {
         if (!input.value) {
@@ -50,10 +61,11 @@
             return;
         }
         output.value = mode === 'encode'
-            ? window.CodeGlimpseHtml.encode(input.value, document.getElementById('html-non-ascii').checked)
+            ? window.CodeGlimpseHtml.encode(input.value, nonAscii.checked)
             : window.CodeGlimpseHtml.decode(input.value);
         outputPanel.hidden = false;
         outputPanel.setAttribute('aria-hidden', 'false');
+        copyButton.disabled = false;
         ui.setOutputState(tool, 'ready');
         ui.setStatus(status, 'success', mode === 'encode' ? t.encoded : t.decoded);
     }
@@ -62,14 +74,12 @@
     document.getElementById('html-decode').addEventListener('click', () => process('decode'));
     document.getElementById('html-clear').addEventListener('click', () => {
         input.value = '';
-        output.value = '';
-        outputPanel.hidden = true;
-        outputPanel.setAttribute('aria-hidden', 'true');
-        ui.setOutputState(tool, 'empty');
-        ui.setStatus(status, '', '');
+        clearOutput();
         input.focus();
     });
-    document.getElementById('html-copy').addEventListener('click', (event) => ui.copy({
+    input.addEventListener('input', clearOutput);
+    nonAscii.addEventListener('change', clearOutput);
+    copyButton.addEventListener('click', (event) => ui.copy({
         button: event.currentTarget,
         value: output.value,
         status,

@@ -47,7 +47,8 @@
     function decode(input) {
         return String(input).replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/gi, (match, entity) => {
             if (entity.startsWith('#')) return decodeNumeric(entity);
-            return NAMED[entity.toLowerCase()] ?? match;
+            const name = entity.toLowerCase();
+            return Object.hasOwn(NAMED, name) ? NAMED[name] : match;
         });
     }
 

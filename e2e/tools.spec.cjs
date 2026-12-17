@@ -12,6 +12,32 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('online tools', () => {
+    for (const path of ['/tools/html/', '/en/tools/html/']) {
+        test(`HTML entity output stays current on ${path}`, async ({ page, context }) => {
+            await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.goto(path);
+            const input = page.locator('#html-input');
+            const output = page.locator('#html-output');
+            const copy = page.locator('#html-copy');
+            const nonAscii = page.locator('#html-non-ascii');
+            await input.fill('甲＆<x>');
+            await page.locator('#html-encode').click();
+            await expect(output).toHaveValue('甲＆&lt;x&gt;');
+            await nonAscii.check();
+            await expect(copy).toBeDisabled();
+            await expect(output).toHaveValue('');
+            await page.locator('#html-encode').click();
+            await expect(output).toHaveValue('&#x7532;&#xFF06;&lt;x&gt;');
+            await input.fill('&constructor; &amp;');
+            await expect(copy).toBeDisabled();
+            await expect(output).toHaveValue('');
+            await page.locator('#html-decode').click();
+            await expect(output).toHaveValue('&constructor; &');
+            await copy.click();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('&constructor; &');
+        });
+    }
+
     test('exposes Google site verification only on homepages', async ({ page }) => {
         await page.goto('/');
         await expect(page.locator('meta[name="google-site-verification"]')).toHaveAttribute(

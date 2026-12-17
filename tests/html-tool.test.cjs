@@ -22,3 +22,7 @@ test('leaves incomplete entities unchanged and bounds invalid code points', () =
     assert.equal(html.decode('&#x110000;'), '\uFFFD');
     assert.equal(html.encode('\u{1F600}', true), '&#x1F600;');
 });
+
+test('leaves names not in the entity table unchanged, including inherited property names', () => {
+    assert.equal(html.decode('&constructor; &CONSTRUCTOR; &amp; &unknown;'), '&constructor; &CONSTRUCTOR; & &unknown;');
+});

@@ -499,6 +499,43 @@ test.describe('online tools', () => {
         await expect(page.locator('#time-status')).toContainText('无效的输入格式');
     });
 
+    test('converts explicit timestamp units and lets users disambiguate DST', async ({ page }) => {
+        await page.goto('/en/tools/time/');
+        await page.locator('#converter-timezone').selectOption('UTC');
+        await page.locator('#timestamp-unit').selectOption('milliseconds');
+        await page.locator('#input-ts').fill('86400000');
+        await page.locator('#btn-to-dt').click();
+        await expect(page.locator('#input-dt')).toHaveValue('1970-01-02 00:00:00');
+        await page.locator('#timestamp-unit').selectOption('microseconds');
+        await page.locator('#converter-timezone').selectOption('America/New_York');
+        await page.locator('#input-dt').fill('2026-11-01 01:30:00');
+        await page.locator('#btn-to-ts').click();
+        await expect(page.locator('#input-ts')).toHaveValue('');
+        await expect(page.getByRole('button', { name: /Earlier: .*05:30:00 UTC/ })).toBeVisible();
+        await page.getByRole('button', { name: /Later: .*06:30:00 UTC/ }).click();
+        await expect(page.locator('#input-ts')).toHaveValue('1793514600000000');
+        await expect(page.locator('#time-choices')).toBeHidden();
+        await page.locator('#input-dt').fill('2026-03-08 02:30:00');
+        await page.locator('#btn-to-ts').click();
+        await expect(page.locator('#time-status')).toContainText('Invalid input format');
+    });
+
+    test('shows the inferred unit and preserves both choices on the Chinese time page', async ({ page }) => {
+        await page.goto('/tools/time/');
+        await page.locator('#converter-timezone').selectOption('UTC');
+        await page.locator('#input-ts').fill('1700000000');
+        await page.locator('#btn-to-dt').click();
+        await expect(page.locator('#time-status')).toContainText('按 秒 (s) 解释');
+        await page.locator('#converter-timezone').selectOption('America/New_York');
+        await page.locator('#input-dt').fill('2026-11-01 01:30:00');
+        await page.locator('#btn-to-ts').click();
+        const choices = page.locator('#time-choices button');
+        await expect(choices).toHaveCount(2);
+        await page.locator('#input-dt').fill('2026-11-01 01:31:00');
+        await expect(page.locator('#time-choices')).toBeHidden();
+        await expect(choices).toHaveCount(0);
+    });
+
     test('encodes and decodes URL components in form mode', async ({ page }) => {
         await page.goto('/en/tools/url/');
 

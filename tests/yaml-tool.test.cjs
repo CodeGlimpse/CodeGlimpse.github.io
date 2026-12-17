@@ -59,3 +59,18 @@ test('matches key identity only within the same object and not within string con
     const raw = String.raw`{"x":{"x":1},"items":[{"key":1},{"key":2}],"notes":"{\"x\":3,\"x\":4}","a\"b":5,"slash\\":6,"name":7,"Name":8}`;
     assert.deepEqual(yaml.yamlToJson(yaml.jsonToYaml(raw)), JSON.parse(raw));
 });
+
+test('rejects decimals that change when converted instead of emitting rounded numbers', () => {
+    for (const number of ['1.234567890123456789', '1e-400', '4e-324', '0.99999999999999999', '-0', '-0e3']) {
+        assert.throws(() => yaml.yamlToJson('value: ' + number), /Conversion would change this number/, number);
+        assert.throws(() => yaml.jsonToYaml('{"value":' + number + '}'), /Conversion would change this number/, number);
+    }
+    assert.throws(() => yaml.yamlToJson('value: -00'), /Conversion would change this number/);
+});
+
+test('allows equivalent decimal spellings and keeps high precision strings unchanged', () => {
+    assert.deepEqual(yaml.yamlToJson('values: [+.10, 1., 1.2300e-1, 01, 0xFF, 0o77, 1e-300, 0e-400]'),
+        { values: [0.1, 1, 0.123, 1, 255, 63, 1e-300, 0] });
+    const source = '{"1e-400":{"precise":"1.234567890123456789","amount":1.2300e-1},"zero":0e-400}';
+    assert.deepEqual(yaml.yamlToJson(yaml.jsonToYaml(source)), JSON.parse(source));
+});

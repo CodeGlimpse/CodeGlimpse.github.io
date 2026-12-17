@@ -42,3 +42,32 @@ test('array indexes and object keys select different JSON types', () => {
     assert.deepEqual(jsonpath.query([], '$.length'), []);
     assert.deepEqual(jsonpath.query('"text"', '$.length'), []);
 });
+
+test('JSONPath text retains numeric source at root, in wildcard results and in nested objects', () => {
+    const source = '{"id":9007199254740993,"values":[1E+400,1e-400,-0,1.2300,1.234567890123456789]}';
+    const core = require('../assets/js/tools/jsonpath-core.js');
+    assert.deepEqual(core.queryText(source, '$.id'), {
+        output: '[\n  {\n    "path": "$.id",\n    "value": 9007199254740993\n  }\n]',
+        matchCount: 1
+    });
+    assert.match(core.queryText(source, '$').output, /"id": 9007199254740993/);
+    assert.equal(core.queryText(source, '$.values[*]').output.match(/"value": [^\r\n]+/g).join('|'),
+        '"value": 1E+400|"value": 1e-400|"value": -0|"value": 1.2300|"value": 1.234567890123456789');
+    assert.match(core.queryText('9007199254740993', '$').output, /"value": 9007199254740993/);
+    assert.deepEqual(core.queryText(source, '$.id.length'), { output: '[]', matchCount: 0 });
+});
+
+test('JSONPath text distinguishes original strings from preserved numbers without changing keys', () => {
+    const core = require('../assets/js/tools/jsonpath-core.js');
+    const input = '{"n1":"n1","s":"s","":":","a]b":{"n1":1,"quote":"\\\"n123\\\":9","escape":"\\u006e1"},"dup":1,"dup":"002"}';
+    const expected = JSON.parse(input);
+    const root = core.queryText(input, '$');
+    assert.deepEqual(JSON.parse(root.output), [{ path: '$', value: expected }]);
+    const matches = JSON.parse(core.queryText(input, '$[*]').output);
+    for (const match of matches) {
+        assert.deepEqual(JSON.parse(core.queryText(input, match.path).output), [match]);
+    }
+    for (const invalid of ['[01]', '[1,]', '1 x', '["abc" 1]', '[1\n2]']) {
+        assert.throws(() => core.queryText(invalid, '$'), SyntaxError);
+    }
+});

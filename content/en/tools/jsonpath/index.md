@@ -10,6 +10,8 @@ tool_related: ["json", "yaml"]
 
 The JSONPath tool queries nested JSON properties, array indexes, and wildcard results locally in the browser.
 
+Numeric values in the output keep their original spelling, including long integers, decimals, and exponents. Another application may still round a number when parsing the copied JSON. Duplicate object member names still use the last value.
+
 {{< tool id="jsonpath" >}}
 
 ### Examples and limits

@@ -49,8 +49,7 @@
         return dotProperty.exec(key)?.[0] === key ? parent + '.' + key : parent + '[' + JSON.stringify(key) + ']';
     }
 
-    function query(input, path) {
-        const value = typeof input === 'string' ? JSON.parse(input) : input;
+    function queryValue(value, path) {
         const tokens = parsePath(path);
         let nodes = [{ path: '$', value }];
         for (const token of tokens) {
@@ -74,5 +73,32 @@
         return nodes;
     }
 
-    return { parsePath, query };
+    function query(input, path) {
+        return queryValue(typeof input === 'string' ? JSON.parse(input) : input, path);
+    }
+
+    function queryText(input, path) {
+        const text = String(input);
+        // Validate the original before rewriting tokens. Preserve numbers as
+        // tagged strings, and tag original value strings separately. Keys
+        // are left unchanged, so traversal uses the original member names.
+        JSON.parse(text);
+        const encoded = text.replace(/"(?:\\[\s\S]|[^"\\])*"([ \t\r\n]*:)?|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+            (token, keySuffix) => {
+                if (keySuffix) return token;
+                return token[0] === '"' ? '"s' + token.slice(1) : '"n' + token + '"';
+            });
+        const matches = queryValue(JSON.parse(encoded), path);
+        const serialized = JSON.stringify(matches.map((match) => ({
+            path: 's' + match.path,
+            value: match.value
+        })), null, 2);
+        const output = serialized.replace(/"(?:\\[\s\S]|[^"\\])*"([ \t\r\n]*:)?/g, (token, keySuffix) => {
+            if (keySuffix) return token;
+            return token[1] === 'n' ? token.slice(2, -1) : '"' + token.slice(2);
+        });
+        return { output, matchCount: matches.length };
+    }
+
+    return { parsePath, query, queryText };
 });

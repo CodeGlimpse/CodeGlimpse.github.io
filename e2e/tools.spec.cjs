@@ -468,12 +468,60 @@ test.describe('online tools', () => {
         await expect(page.locator('#rgb-string')).toHaveValue('rgb(255, 0, 0)');
 
         await page.locator('#hex-input').fill('#XYZ');
-        await expect(page.locator('#color-status')).toContainText('valid 6-digit HEX');
+        await expect(page.locator('#color-status')).toContainText('valid 3- or 6-digit HEX');
 
         await page.locator('#color-reset').click();
         await expect(page.locator('#hex-input')).toHaveValue('#3B82F6');
         await expect(page.locator('#color-status')).toContainText('Default color restored');
     });
+
+    for (const route of ['/tools/color/', '/en/tools/color/']) {
+        test(`supports shorthand and blocks stale copies on ${route}`, async ({ page }) => {
+            await page.goto(route);
+            await page.evaluate(() => {
+                window.testCopies = [];
+                window.CodeGlimpseClipboard.copy = async (value) => {
+                    window.testCopies.push(value);
+                    return true;
+                };
+            });
+            const hex = page.locator('#hex-input');
+            const hexCopy = page.locator('[data-target="hex-input"]');
+            const rgbCopy = page.locator('[data-target="rgb-string"]');
+            const hslCopy = page.locator('[data-target="hsl-string"]');
+            await hex.fill('');
+            await hex.pressSequentially('#0f8');
+            await expect(hex).toHaveValue('#0f8');
+            await expect(page.locator('#rgb-string')).toHaveValue('rgb(0, 255, 136)');
+            await hexCopy.click();
+            expect(await page.evaluate(() => window.testCopies)).toEqual(['#00FF88']);
+            await hex.press('End');
+            await hex.pressSequentially('b');
+            await expect(hex).toHaveAttribute('aria-invalid', 'true');
+            await expect(page.locator('#rgb-string')).toHaveValue('');
+            await expect(page.locator('#hsl-string')).toHaveValue('');
+            for (const button of [hexCopy, rgbCopy, hslCopy]) await expect(button).toBeDisabled();
+            await hex.pressSequentially('cd');
+            await expect(hex).toHaveValue('#0f8bcd');
+            await expect(hex).toHaveAttribute('aria-invalid', 'false');
+            await expect(page.locator('#rgb-string')).toHaveValue('rgb(15, 139, 205)');
+            await rgbCopy.click();
+            expect(await page.evaluate(() => window.testCopies)).toEqual(['#00FF88', 'rgb(15, 139, 205)']);
+
+            await page.evaluate(() => {
+                window.CodeGlimpseClipboard.copy = () => new Promise(resolve => {
+                    window.resolveColorCopy = resolve;
+                });
+            });
+            await hexCopy.click();
+            await hex.fill('#xyz');
+            await page.evaluate(() => { window.resolveColorCopy(true); });
+            for (const button of [hexCopy, rgbCopy, hslCopy]) await expect(button).toBeDisabled();
+            await expect(page.locator('#color-status')).toContainText(
+                route.startsWith('/en/') ? 'valid 3- or 6-digit HEX' : '3 位或 6 位 HEX',
+            );
+        });
+    }
 
     test('generates MD5 and SHA hashes', async ({ page }) => {
         await page.goto('/en/tools/md5/');

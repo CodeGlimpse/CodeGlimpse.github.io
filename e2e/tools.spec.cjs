@@ -535,6 +535,35 @@ test.describe('online tools', () => {
         await expect(page.locator('#uuid-validation-status')).toContainText('版本 4');
     });
 
+    for (const [route, valid, invalid] of [
+        ['/tools/uuid/', '版本 4', 'UUID 格式无效'],
+        ['/en/tools/uuid/', 'Version 4', 'Invalid UUID format'],
+    ]) {
+        test(`clears UUID validation status when the input changes (${route})`, async ({ page }) => {
+            await page.route('**/*', (request) => (
+                new URL(request.request().url()).hostname === '127.0.0.1'
+                    ? request.fallback()
+                    : request.abort()
+            ));
+            await page.goto(route);
+            const input = page.locator('#uuid-validate-input');
+            const status = page.locator('#uuid-validation-status');
+            const uuid = '00000000-0000-4000-8000-000000000000';
+
+            await input.fill(uuid);
+            await input.press('Enter');
+            await expect(status).toContainText(valid);
+            await input.press('Backspace');
+            await expect(status).toBeEmpty({ timeout: 1000 });
+            await page.locator('#uuid-validate').click();
+            await expect(status).toHaveText(invalid);
+            await input.fill(uuid);
+            await expect(status).toBeEmpty({ timeout: 1000 });
+            await page.locator('#uuid-validate').click();
+            await expect(status).toContainText(valid);
+        });
+    }
+
     test('tests regular expressions in a worker and previews replacement', async ({ page }) => {
         await page.goto('/en/tools/regex/');
 

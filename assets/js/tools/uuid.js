@@ -99,7 +99,7 @@
 
     document.getElementById('uuid-validate').addEventListener('click', validateUuid);
     validateInput.addEventListener('input', () => {
-        if (!validateInput.value) ui.setStatus(validationStatus, '', '');
+        ui.setStatus(validationStatus, '', '');
     });
     validateInput.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {

@@ -447,6 +447,41 @@ test.describe('online tools', () => {
         await expect(page.getByRole('button', { name: '复制: 二进制 (2)' })).toBeDisabled();
     });
 
+    for (const [route, invalid] of [['/tools/binary/', '无效输入'], ['/en/tools/binary/', 'Invalid Input']]) {
+        test(`uses exact custom integer bases without truncation: ${route}`, async ({ page }) => {
+            await page.goto(route);
+            await page.locator('#source-base').selectOption('custom');
+            const source = page.locator('#custom-source-base');
+            const target = page.locator('#target-custom-base');
+            const input = page.locator('#binary-input');
+            const outputs = page.locator('#tool-binary .result-row input');
+            const copies = page.locator('#tool-binary .copy-btn');
+            async function expectInvalid() {
+                await expect(page.locator('#binary-status')).toContainText(invalid);
+                for (const output of await outputs.all()) await expect(output).toHaveValue('');
+                for (const copy of await copies.all()) await expect(copy).toBeDisabled();
+            }
+            await source.fill('2');
+            await input.fill('10');
+            await expect(page.locator('#res-10')).toHaveValue('2');
+            await source.fill('2.5');
+            await expectInvalid();
+            await source.fill('2e1');
+            await expect(page.locator('#res-10')).toHaveValue('20');
+            await target.fill('2.9');
+            await expectInvalid();
+            await target.fill('2e1');
+            await expect(page.locator('#res-custom')).toHaveValue('10');
+            await target.fill('36');
+            await expect(page.locator('#res-custom')).toHaveValue('K');
+            await target.fill('');
+            await expectInvalid();
+            await target.fill('2');
+            await expect(page.locator('#res-custom')).toHaveValue('10100');
+            for (const copy of await copies.all()) await expect(copy).toBeEnabled();
+        });
+    }
+
     test('calculates and clears BMI with keyboard-friendly fields', async ({ page }) => {
         await page.goto('/tools/bmi/');
 

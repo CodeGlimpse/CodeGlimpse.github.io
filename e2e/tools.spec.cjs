@@ -548,6 +548,152 @@ test.describe('online tools', () => {
         await expect(page.locator('#regex-replacement-output')).toHaveValue('a:[1] b:[22]');
     });
 
+    for (const route of ['/tools/regex/', '/en/tools/regex/']) {
+        test(`invalidates regex results on every input edit: ${route}`, async ({ page }) => {
+            await page.goto(route);
+            const pattern = page.locator('#regex-pattern');
+            const input = page.locator('#regex-input');
+            const replacement = page.locator('#regex-replacement');
+            const run = page.locator('#regex-run');
+            const copy = page.locator('#regex-copy');
+            const panel = page.locator('#regex-output');
+            const output = page.locator('#regex-replacement-output');
+            const matches = page.locator('#regex-match-output');
+            await pattern.fill('a');
+            await input.fill('aba');
+            await replacement.fill('x');
+            async function expectInvalidated() {
+                await expect(panel).toBeHidden();
+                await expect(output).toHaveValue('');
+                await expect(matches).toHaveValue('');
+                await expect(copy).toBeDisabled();
+                await expect(page.locator('#regex-status')).toHaveText('');
+            }
+            await run.click();
+            await expect(output).toHaveValue('xbx');
+            await input.fill('aaa');
+            await expectInvalidated();
+            await run.click();
+            await expect(output).toHaveValue('xxx');
+            await replacement.fill('y');
+            await expectInvalidated();
+            await run.click();
+            await expect(output).toHaveValue('yyy');
+            await pattern.fill('b');
+            await expectInvalidated();
+            await run.click();
+            await expect(output).toHaveValue('aaa');
+            await page.locator('[data-regex-flag="i"]').check();
+            await expectInvalidated();
+            await pattern.fill('[');
+            await run.click();
+            await expect(page.locator('#regex-status')).toHaveClass(/error/);
+            await expect(panel).toBeHidden();
+            await expect(copy).toBeDisabled();
+        });
+    }
+
+    test('drops a completed but delayed regex worker reply after clear or replacement run', async ({ page }) => {
+        // Hold actual worker messages at the UI boundary instead of fabricating a result.
+        await page.addInitScript(() => {
+            window.regexHold = true;
+            window.regexReplies = [];
+            window.regexTerminations = 0;
+            const NativeWorker = window.Worker;
+            window.Worker = class extends NativeWorker {
+                set onmessage(handler) {
+                    super.onmessage = handler && ((event) => {
+                        if (window.regexHold) window.regexReplies.push(() => handler.call(this, event));
+                        else handler.call(this, event);
+                    });
+                }
+                terminate() {
+                    window.regexTerminations += 1;
+                    super.terminate();
+                }
+            };
+        });
+        await page.goto('/en/tools/regex/');
+        const pattern = page.locator('#regex-pattern');
+        const input = page.locator('#regex-input');
+        const replacement = page.locator('#regex-replacement');
+        const run = page.locator('#regex-run');
+        const panel = page.locator('#regex-output');
+        const output = page.locator('#regex-replacement-output');
+        const status = page.locator('#regex-status');
+        await pattern.fill('a');
+        await input.fill('a');
+        await replacement.fill('old');
+        await run.click();
+        await page.waitForFunction(() => window.regexReplies.length === 1);
+        await page.locator('#regex-clear').click();
+        await page.evaluate(() => window.regexReplies.shift()());
+        await expect(panel).toBeHidden();
+        await expect(output).toHaveValue('');
+        await expect(status).toHaveText('');
+        await expect(run).toBeEnabled();
+        await pattern.fill('[');
+        await input.fill('a');
+        await run.click();
+        await page.waitForFunction(() => window.regexReplies.length === 1);
+        await pattern.fill('a');
+        await replacement.fill('new');
+        await expect(run).toBeEnabled();
+        await expect.poll(() => page.evaluate(() => window.regexTerminations)).toBeGreaterThanOrEqual(2);
+        await page.evaluate(() => { window.regexHold = false; });
+        await input.press('Control+Enter');
+        await expect(output).toHaveValue('new');
+        await page.evaluate(() => window.regexReplies.shift()());
+        await expect(output).toHaveValue('new');
+        await expect(status).toContainText('Completed with 1 matches');
+        await expect(run).toBeEnabled();
+        // The original bounded execution remains intact and permits a retry.
+        await page.evaluate(() => { window.regexHold = true; });
+        await run.click();
+        await page.waitForFunction(() => window.regexReplies.length === 1);
+        await expect(status).toContainText('Execution exceeded 800 ms');
+        await expect(panel).toBeHidden();
+        await expect(run).toBeEnabled();
+        await page.evaluate(() => { window.regexReplies.shift()(); window.regexHold = false; });
+        await run.click();
+        await expect(output).toHaveValue('new');
+    });
+
+    test('ignores late regex clipboard feedback after the input changes', async ({ page }) => {
+        await page.goto('/en/tools/regex/');
+        await page.locator('#regex-pattern').fill('a');
+        await page.locator('#regex-input').fill('a');
+        await page.locator('#regex-replacement').fill('old');
+        await page.locator('#regex-run').click();
+        await expect(page.locator('#regex-replacement-output')).toHaveValue('old');
+        await page.evaluate(() => {
+            window.CodeGlimpseClipboard.copy = (value) => new Promise((resolve) => {
+                window.regexCopied = value;
+                window.regexFinishCopy = resolve;
+            });
+        });
+        await page.locator('#regex-copy').click();
+        await page.locator('#regex-input').fill('aa');
+        await page.evaluate(() => window.regexFinishCopy(true));
+        await expect(page.locator('#regex-status')).toHaveText('');
+        await expect(page.locator('#regex-copy')).toBeDisabled();
+        await expect(page.locator('#regex-output')).toBeHidden();
+        await expect.poll(() => page.evaluate(() => window.regexCopied)).toBe('old');
+        await page.locator('#regex-run').click();
+        await expect(page.locator('#regex-replacement-output')).toHaveValue('oldold');
+        await expect(page.locator('#regex-copy')).toBeEnabled();
+        await page.locator('#regex-copy').click();
+        await expect.poll(() => page.evaluate(() => window.regexCopied)).toBe('oldold');
+        await page.evaluate(() => window.regexFinishCopy(false));
+        await expect(page.locator('#regex-status')).toContainText('Copy failed');
+        await expect(page.locator('#regex-copy')).toBeEnabled();
+        await page.locator('#regex-copy').click();
+        await page.evaluate(() => window.regexFinishCopy(true));
+        await expect(page.locator('#regex-status')).toHaveText('Copied');
+        await expect(page.locator('#regex-copy')).toHaveText('Copied');
+        await expect(page.locator('#regex-copy')).toBeEnabled();
+    });
+
     test('analyzes and transforms text', async ({ page }) => {
         await page.goto('/tools/text/');
 

@@ -54,7 +54,7 @@
                 <div class="tool-field">
                     <label class="tool-label" for="regex-replacement-output">${t.replacementOutput}</label>
                     <textarea class="tool-input tool-code-input" id="regex-replacement-output" rows="10" readonly></textarea>
-                    <button type="button" class="tool-btn tool-btn--copy" id="regex-copy">${t.copy}</button>
+                    <button type="button" class="tool-btn tool-btn--copy" id="regex-copy" disabled>${t.copy}</button>
                 </div>
             </div>
         </div>
@@ -68,7 +68,11 @@
     const matchOutput = document.getElementById('regex-match-output');
     const replacementOutput = document.getElementById('regex-replacement-output');
     const status = document.getElementById('regex-status');
+    const copyButton = document.getElementById('regex-copy');
     const ui = window.CodeGlimpseToolUi;
+    let revision = 0;
+    let copyRevision = 0;
+    let cancelWorker = null;
 
     function flags() {
         return Array.from(container.querySelectorAll('[data-regex-flag]:checked'))
@@ -96,16 +100,32 @@
                 };
             `;
             const blobUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
-            const worker = new Worker(blobUrl);
+            let worker;
+            try {
+                worker = new Worker(blobUrl);
+            } catch (error) {
+                URL.revokeObjectURL(blobUrl);
+                reject(error);
+                return;
+            }
             let finished = false;
+            let timer;
             const finish = () => {
                 if (finished) return false;
                 finished = true;
+                window.clearTimeout(timer);
+                worker.onmessage = null;
+                worker.onerror = null;
                 worker.terminate();
                 URL.revokeObjectURL(blobUrl);
+                if (cancelWorker === cancel) cancelWorker = null;
                 return true;
             };
-            const timer = window.setTimeout(() => {
+            const cancel = () => {
+                if (finish()) reject(new Error('Cancelled'));
+            };
+            cancelWorker = cancel;
+            timer = window.setTimeout(() => {
                 if (!finish()) return;
                 const error = new Error(t.timeout);
                 error.code = 'TIMEOUT';
@@ -114,16 +134,17 @@
 
             worker.onmessage = (event) => {
                 if (!finish()) return;
-                window.clearTimeout(timer);
                 if (event.data.ok) resolve(event.data.result);
                 else reject(new Error(event.data.message));
             };
             worker.onerror = () => {
-                if (!finish()) return;
-                window.clearTimeout(timer);
-                reject(new Error(t.failed));
+                if (finish()) reject(new Error(t.failed));
             };
-            worker.postMessage(payload);
+            try {
+                worker.postMessage(payload);
+            } catch (error) {
+                if (finish()) reject(error);
+            }
         });
     }
 
@@ -135,7 +156,23 @@
         }).join('\n');
     }
 
+    function invalidate() {
+        revision += 1;
+        copyRevision += 1;
+        cancelWorker?.();
+        runButton.disabled = false;
+        copyButton.disabled = true;
+        copyButton.textContent = t.copy;
+        matchOutput.value = '';
+        replacementOutput.value = '';
+        outputPanel.hidden = true;
+        outputPanel.setAttribute('aria-hidden', 'true');
+        ui.setStatus(status, '', '');
+    }
+
     async function run() {
+        invalidate();
+        const current = revision;
         if (!pattern.value) {
             ui.setStatus(status, 'error', t.required);
             return;
@@ -149,38 +186,57 @@
                 pattern: pattern.value,
                 replacement: replacement.value
             });
+            if (current !== revision) return;
             matchOutput.value = formatMatches(result.matches);
             replacementOutput.value = result.replacement;
             outputPanel.hidden = false;
             outputPanel.setAttribute('aria-hidden', 'false');
+            copyButton.disabled = false;
             if (result.matches.length === 0) ui.setStatus(status, 'info', t.noMatches);
             else ui.setStatus(status, 'success', (result.truncated ? t.truncated : t.complete).replace('{count}', result.matches.length));
         } catch (error) {
-            outputPanel.hidden = true;
-            outputPanel.setAttribute('aria-hidden', 'true');
+            if (current !== revision) return;
             ui.setStatus(status, 'error', error.code === 'TIMEOUT' ? t.timeout : `${t.failed}: ${error.message}`);
         } finally {
-            runButton.disabled = false;
+            if (current === revision) runButton.disabled = false;
         }
     }
 
+    async function copyResult() {
+        if (outputPanel.hidden || copyButton.disabled) return;
+        const value = replacementOutput.value;
+        if (!value.trim()) {
+            ui.setStatus(status, 'error', t.empty);
+            return;
+        }
+        const current = ++copyRevision;
+        copyButton.disabled = true;
+        copyButton.textContent = t.copy;
+        try {
+            if (!await window.CodeGlimpseClipboard.copy(value)) throw new Error('copy failed');
+            if (current !== copyRevision) return;
+            ui.setStatus(status, 'success', t.copied);
+            copyButton.textContent = t.copied;
+            window.setTimeout(() => {
+                if (current === copyRevision) copyButton.textContent = t.copy;
+            }, 1800);
+        } catch (error) {
+            if (current === copyRevision) ui.setStatus(status, 'error', t.copyFailed);
+        } finally {
+            if (current === copyRevision) copyButton.disabled = false;
+        }
+    }
+
+    [pattern, input, replacement].forEach((field) => field.addEventListener('input', invalidate));
+    container.querySelectorAll('[data-regex-flag]').forEach((field) => field.addEventListener('change', invalidate));
     runButton.addEventListener('click', run);
     document.getElementById('regex-clear').addEventListener('click', () => {
         pattern.value = '';
         input.value = '';
         replacement.value = '';
-        matchOutput.value = '';
-        replacementOutput.value = '';
-        outputPanel.hidden = true;
-        outputPanel.setAttribute('aria-hidden', 'true');
-        ui.setStatus(status, '', '');
+        invalidate();
         pattern.focus();
     });
-    document.getElementById('regex-copy').addEventListener('click', (event) => ui.copy({
-        button: event.currentTarget,
-        value: replacementOutput.value,
-        status,
-        messages: { empty: t.empty, copied: t.copied, copyFailed: t.copyFailed }
-    }));
+    copyButton.addEventListener('click', copyResult);
     ui.bindShortcut(input, run);
 })();

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 globalThis.crypto = require('node:crypto').webcrypto;
+const { createHash } = require('node:crypto');
 const md5Tool = require('../assets/js/tools/md5-core.js');
 const shaTool = require('../assets/js/tools/sha-core.js');
 
@@ -23,4 +24,10 @@ test('generates SHA digests using the selected algorithm', async () => {
 
 test('hashes empty input deterministically', async () => {
     assert.equal(await shaTool.digest('', 'SHA-256'), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+});
+
+test('MD5 hashes exact UTF-8 text without folding line endings', () => {
+    for (const text of ['甲\n😀\n', '甲\r\n😀\r\n', 'a\rb', 'a\r\nb\nc\r']) {
+        assert.equal(md5Tool.hash(text), createHash('md5').update(text, 'utf8').digest('hex'));
+    }
 });

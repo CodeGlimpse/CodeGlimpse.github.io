@@ -179,29 +179,20 @@
             return;
         }
 
-        let sourceBase = sourceBaseSelect.value === 'custom' 
-            ? parseInt(customSourceBaseInput.value, 10)
-            : parseInt(sourceBaseSelect.value, 10);
-        
-        if (isNaN(sourceBase) || sourceBase < 2 || sourceBase > 36) {
-            clearResults();
-            ui.setStatus(status, 'error', t.invalidInput);
-            return;
-        }
-
         try {
-            const decimalValue = window.CodeGlimpseBinary.parseInteger(val, sourceBase);
-
-            resultInputs[2].value = window.CodeGlimpseBinary.formatInteger(decimalValue, 2);
-            resultInputs[8].value = window.CodeGlimpseBinary.formatInteger(decimalValue, 8);
-            resultInputs[10].value = window.CodeGlimpseBinary.formatInteger(decimalValue, 10);
-            resultInputs[16].value = window.CodeGlimpseBinary.formatInteger(decimalValue, 16);
-            
-            const targetCustomBase = parseInt(targetCustomBaseInput.value, 10);
-            if (isNaN(targetCustomBase) || targetCustomBase < 2 || targetCustomBase > 36) {
-                throw new RangeError(t.invalidInput);
+            // Validate the entire selected base rather than truncating fractions
+            // or exponent notation with parseInt (2e1 represents 20, not 2).
+            const binary = window.CodeGlimpseBinary;
+            const sourceBase = binary.parseBase(sourceBaseSelect.value === 'custom'
+                ? customSourceBaseInput.value
+                : sourceBaseSelect.value);
+            const targetCustomBase = binary.parseBase(targetCustomBaseInput.value);
+            const results = binary.convert(val, sourceBase, {
+                2: 2, 8: 8, 10: 10, 16: 16, custom: targetCustomBase
+            });
+            for (const [name, value] of Object.entries(results)) {
+                resultInputs[name].value = value;
             }
-            resultInputs['custom'].value = window.CodeGlimpseBinary.formatInteger(decimalValue, targetCustomBase);
             copyButtons.forEach(button => { button.disabled = false; });
             ui.setStatus(status, '', '');
 

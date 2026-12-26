@@ -35,3 +35,16 @@ test('preserves namespaces and literal declaration text without loading DTDs', (
         '<root>&missing;</root>', '<!DOCTYPE root SYSTEM "https://example.invalid/dtd"><root/>',
     ]) assert.throws(() => xml.validateXml(input), SyntaxError, input);
 });
+
+test('preserves Unicode spaces as XML character data around child elements', () => {
+    for (const [label, input, expected] of [
+        ['literal NBSP', '<r><a/>\u00a0<b/></r>', '\u00a0'],
+        ['numeric ideographic space', '<r><a/>&#x3000;<b/></r>', '\u3000'],
+        ['space mixed with layout whitespace', '<r><a/> \u202f\t<b/></r>', ' \u202f\t'],
+    ]) {
+        for (const transform of [xml.formatXml, xml.minifyXml]) {
+            const document = new DOMParser().parseFromString(transform(input), 'application/xml');
+            assert.equal(document.documentElement.textContent, expected, label + ' — ' + transform.name);
+        }
+    }
+});

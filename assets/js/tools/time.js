@@ -18,7 +18,10 @@
             labelConvertTimezone: '时区 (Timezone)',
             btnToDateTime: '转换 ➔ 日期时间',
             btnToTimestamp: '转换 ➔ 时间戳',
-            placeholderTimestamp: '输入秒或毫秒时间戳...',
+            placeholderTimestamp: '输入时间戳...',
+            timestampUnit: '时间戳单位', auto: '自动识别', seconds: '秒 (s)', milliseconds: '毫秒 (ms)', microseconds: '微秒 (μs)',
+            interpretedAs: '转换完成，按 {unit} 解释', dstChoice: '该当地时间出现两次，请选择对应的 UTC 时间',
+            earlier: '较早', later: '较晚',
             placeholderDateTime: 'YYYY-MM-DD HH:mm:ss',
             errorInvalid: '无效的输入格式',
             required: '请输入需要转换的内容',
@@ -40,7 +43,10 @@
             labelConvertTimezone: 'Timezone',
             btnToDateTime: 'Convert ➔ Date Time',
             btnToTimestamp: 'Convert ➔ Timestamp',
-            placeholderTimestamp: 'Enter seconds or milliseconds...',
+            placeholderTimestamp: 'Enter a timestamp...',
+            timestampUnit: 'Timestamp unit', auto: 'Auto-detect', seconds: 'Seconds (s)', milliseconds: 'Milliseconds (ms)', microseconds: 'Microseconds (μs)',
+            interpretedAs: 'Converted using {unit}', dstChoice: 'This local time occurs twice. Choose a UTC time.',
+            earlier: 'Earlier', later: 'Later',
             placeholderDateTime: 'YYYY-MM-DD HH:mm:ss',
             errorInvalid: 'Invalid input format',
             required: 'Enter a value to convert',
@@ -157,6 +163,10 @@
                             <label class="time-label" for="input-ts">${t.labelConvertTimestamp}</label>
                             <input type="text" id="input-ts" placeholder="${t.placeholderTimestamp}">
                         </div>
+                        <div class="input-field">
+                            <label class="time-label" for="timestamp-unit">${t.timestampUnit}</label>
+                            <select id="timestamp-unit">${['auto', 'seconds', 'milliseconds', 'microseconds'].map(unit => `<option value="${unit}">${t[unit]}</option>`).join('')}</select>
+                        </div>
                         <button type="button" class="btn tool-btn tool-btn--primary" id="btn-to-dt">${t.btnToDateTime}</button>
                     </div>
                     <div class="input-row">
@@ -166,6 +176,7 @@
                         </div>
                         <button type="button" class="btn tool-btn tool-btn--primary" id="btn-to-ts">${t.btnToTimestamp}</button>
                     </div>
+                    <div class="tool-actions" id="time-choices" hidden></div>
                     <div class="tool-status" id="time-status" role="status" aria-live="polite"></div>
                 </div>
             </div>
@@ -211,23 +222,15 @@
             }
             
             return {
-                label: `(${offset}) ${localizedName}`,
+                label: `(${offset}) ${localizedName} · ${tz}`,
                 value: tz,
                 offset: offset,
                 localizedName: localizedName
             };
         });
 
-        // Deduplicate: Group by (Offset + LocalizedName) to avoid repeating "Central European Time" many times
-        const seen = new Set();
-        const uniqueList = list.filter(item => {
-            const key = `${item.offset}-${item.localizedName}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-        });
-
-        return uniqueList.sort((a, b) => {
+        // Zones that share today's label/offset can have different historical rules.
+        return list.sort((a, b) => {
             const extractOffset = (s) => {
                 const m = s.match(/GMT([+-])(\d+):?(\d+)?/);
                 if (!m) return 0;
@@ -273,6 +276,7 @@
     localOpt(converterTzSelect);
 
     timezones.forEach(tz => {
+        if (tz.value === localTz) return;
         const opt1 = document.createElement('option');
         opt1.value = tz.value;
         opt1.textContent = tz.label;
@@ -311,22 +315,36 @@
     setInterval(updateCurrent, 1000);
     updateCurrent();
 
+    const unitSelect = document.getElementById('timestamp-unit');
+    const choices = document.getElementById('time-choices');
+
+    function clearChoices() {
+        choices.replaceChildren();
+        choices.hidden = true;
+    }
+
+    for (const [element, event] of [[inputDt, 'input'], [inputTs, 'input'], [converterTzSelect, 'change'], [unitSelect, 'change']]) {
+        element.addEventListener(event, clearChoices);
+    }
+
     btnToDt.onclick = () => {
+        clearChoices();
         let ts = inputTs.value.trim();
         if (!ts) {
             ui.setStatus(status, 'error', t.required);
             return;
         }
         try {
-            const parsed = window.CodeGlimpseTime.parseTimestamp(ts);
+            const parsed = window.CodeGlimpseTime.parseTimestamp(ts, unitSelect.value);
             inputDt.value = window.CodeGlimpseTime.formatDate(parsed.date, converterTzSelect.value);
-            ui.setStatus(status, 'success', t.converted);
+            ui.setStatus(status, 'success', t.interpretedAs.replace('{unit}', t[parsed.unit]));
         } catch (error) {
             ui.setStatus(status, 'error', t.errorInvalid);
         }
     };
 
     btnToTs.onclick = () => {
+        clearChoices();
         let dtStr = inputDt.value.trim();
         if (!dtStr) {
             ui.setStatus(status, 'error', t.required);
@@ -335,8 +353,29 @@
         
         const tz = converterTzSelect.value;
         try {
-            inputTs.value = window.CodeGlimpseTime.dateTimeToTimestamp(dtStr, tz);
-            ui.setStatus(status, 'success', t.converted);
+            const core = window.CodeGlimpseTime;
+            const candidates = core.dateTimeCandidates(dtStr, tz);
+            function select(seconds) {
+                inputTs.value = core.timestampFromSeconds(seconds, unitSelect.value);
+                clearChoices();
+                ui.setStatus(status, 'success', t.converted);
+            }
+            if (candidates.length === 1) {
+                select(candidates[0]);
+            } else {
+                inputTs.value = '';
+                candidates.forEach((seconds, index) => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'tool-btn';
+                    const iso = new Date(seconds * 1000).toISOString().replace('T', ' ').replace('.000Z', ' UTC');
+                    button.textContent = `${index === 0 ? t.earlier : t.later}: ${iso}`;
+                    button.addEventListener('click', () => select(seconds));
+                    choices.appendChild(button);
+                });
+                choices.hidden = false;
+                ui.setStatus(status, 'info', t.dstChoice);
+            }
         } catch (e) {
             ui.setStatus(status, 'error', t.errorInvalid);
         }

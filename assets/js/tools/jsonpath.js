@@ -39,12 +39,12 @@
             return;
         }
         try {
-            const matches = window.CodeGlimpseJsonPath.query(input.value, expression.value);
-            output.value = JSON.stringify(matches.map((match) => ({ path: match.path, value: match.value })), null, 2);
+            const result = window.CodeGlimpseJsonPath.queryText(input.value, expression.value);
+            output.value = result.output;
             outputPanel.hidden = false;
             outputPanel.setAttribute('aria-hidden', 'false');
             ui.setOutputState(tool, 'ready');
-            ui.setStatus(status, 'success', matches.length ? t.complete : t.empty);
+            ui.setStatus(status, 'success', result.matchCount ? t.complete : t.empty);
         } catch (error) {
             outputPanel.hidden = true;
             outputPanel.setAttribute('aria-hidden', 'true');

@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { createHash } = require('node:crypto');
 const { TOOL_IDS } = require('../scripts/tool-registry.cjs');
 
 const ANALYTICS_URL = /^https:\/\/(?:www\.googletagmanager\.com|www\.clarity\.ms|hm\.baidu\.com)\//i;
@@ -12,6 +13,54 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('online tools', () => {
+    for (const [path, label] of [['/en/tools/md5/', 'Line endings'], ['/tools/md5/', '换行格式']]) {
+        test(`MD5 explicitly selects LF or CRLF for ${path}`, async ({ page, context }) => {
+            await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.setViewportSize({ width: 320, height: 720 });
+            await page.goto(path);
+            const input = page.locator('#md5-input');
+            const output = page.locator('#md5-output');
+            const mode = page.getByLabel(label, { exact: true });
+            const digest = (text) => createHash('md5').update(text, 'utf8').digest('hex');
+            await input.fill('甲\r\n😀\r\n');
+            await expect(input).toHaveValue('甲\n😀\n');
+            await expect(output).toHaveValue(digest('甲\n😀\n'));
+            await expect(mode).toHaveValue('lf');
+            await mode.selectOption('crlf');
+            await expect(output).toHaveValue(digest('甲\r\n😀\r\n'));
+            await page.locator('#md5-copy').click();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(digest('甲\r\n😀\r\n'));
+            await mode.selectOption('lf');
+            await expect(output).toHaveValue(digest('甲\n😀\n'));
+        });
+    }
+
+    for (const path of ['/tools/html/', '/en/tools/html/']) {
+        test(`HTML entity output stays current on ${path}`, async ({ page, context }) => {
+            await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.goto(path);
+            const input = page.locator('#html-input');
+            const output = page.locator('#html-output');
+            const copy = page.locator('#html-copy');
+            const nonAscii = page.locator('#html-non-ascii');
+            await input.fill('甲＆<x>');
+            await page.locator('#html-encode').click();
+            await expect(output).toHaveValue('甲＆&lt;x&gt;');
+            await nonAscii.check();
+            await expect(copy).toBeDisabled();
+            await expect(output).toHaveValue('');
+            await page.locator('#html-encode').click();
+            await expect(output).toHaveValue('&#x7532;&#xFF06;&lt;x&gt;');
+            await input.fill('&constructor; &amp;');
+            await expect(copy).toBeDisabled();
+            await expect(output).toHaveValue('');
+            await page.locator('#html-decode').click();
+            await expect(output).toHaveValue('&constructor; &');
+            await copy.click();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('&constructor; &');
+        });
+    }
+
     test('exposes Google site verification only on homepages', async ({ page }) => {
         await page.goto('/');
         await expect(page.locator('meta[name="google-site-verification"]')).toHaveAttribute(
@@ -447,6 +496,41 @@ test.describe('online tools', () => {
         await expect(page.getByRole('button', { name: '复制: 二进制 (2)' })).toBeDisabled();
     });
 
+    for (const [route, invalid] of [['/tools/binary/', '无效输入'], ['/en/tools/binary/', 'Invalid Input']]) {
+        test(`uses exact custom integer bases without truncation: ${route}`, async ({ page }) => {
+            await page.goto(route);
+            await page.locator('#source-base').selectOption('custom');
+            const source = page.locator('#custom-source-base');
+            const target = page.locator('#target-custom-base');
+            const input = page.locator('#binary-input');
+            const outputs = page.locator('#tool-binary .result-row input');
+            const copies = page.locator('#tool-binary .copy-btn');
+            async function expectInvalid() {
+                await expect(page.locator('#binary-status')).toContainText(invalid);
+                for (const output of await outputs.all()) await expect(output).toHaveValue('');
+                for (const copy of await copies.all()) await expect(copy).toBeDisabled();
+            }
+            await source.fill('2');
+            await input.fill('10');
+            await expect(page.locator('#res-10')).toHaveValue('2');
+            await source.fill('2.5');
+            await expectInvalid();
+            await source.fill('2e1');
+            await expect(page.locator('#res-10')).toHaveValue('20');
+            await target.fill('2.9');
+            await expectInvalid();
+            await target.fill('2e1');
+            await expect(page.locator('#res-custom')).toHaveValue('10');
+            await target.fill('36');
+            await expect(page.locator('#res-custom')).toHaveValue('K');
+            await target.fill('');
+            await expectInvalid();
+            await target.fill('2');
+            await expect(page.locator('#res-custom')).toHaveValue('10100');
+            for (const copy of await copies.all()) await expect(copy).toBeEnabled();
+        });
+    }
+
     test('calculates and clears BMI with keyboard-friendly fields', async ({ page }) => {
         await page.goto('/tools/bmi/');
 
@@ -468,12 +552,60 @@ test.describe('online tools', () => {
         await expect(page.locator('#rgb-string')).toHaveValue('rgb(255, 0, 0)');
 
         await page.locator('#hex-input').fill('#XYZ');
-        await expect(page.locator('#color-status')).toContainText('valid 6-digit HEX');
+        await expect(page.locator('#color-status')).toContainText('valid 3- or 6-digit HEX');
 
         await page.locator('#color-reset').click();
         await expect(page.locator('#hex-input')).toHaveValue('#3B82F6');
         await expect(page.locator('#color-status')).toContainText('Default color restored');
     });
+
+    for (const route of ['/tools/color/', '/en/tools/color/']) {
+        test(`supports shorthand and blocks stale copies on ${route}`, async ({ page }) => {
+            await page.goto(route);
+            await page.evaluate(() => {
+                window.testCopies = [];
+                window.CodeGlimpseClipboard.copy = async (value) => {
+                    window.testCopies.push(value);
+                    return true;
+                };
+            });
+            const hex = page.locator('#hex-input');
+            const hexCopy = page.locator('[data-target="hex-input"]');
+            const rgbCopy = page.locator('[data-target="rgb-string"]');
+            const hslCopy = page.locator('[data-target="hsl-string"]');
+            await hex.fill('');
+            await hex.pressSequentially('#0f8');
+            await expect(hex).toHaveValue('#0f8');
+            await expect(page.locator('#rgb-string')).toHaveValue('rgb(0, 255, 136)');
+            await hexCopy.click();
+            expect(await page.evaluate(() => window.testCopies)).toEqual(['#00FF88']);
+            await hex.press('End');
+            await hex.pressSequentially('b');
+            await expect(hex).toHaveAttribute('aria-invalid', 'true');
+            await expect(page.locator('#rgb-string')).toHaveValue('');
+            await expect(page.locator('#hsl-string')).toHaveValue('');
+            for (const button of [hexCopy, rgbCopy, hslCopy]) await expect(button).toBeDisabled();
+            await hex.pressSequentially('cd');
+            await expect(hex).toHaveValue('#0f8bcd');
+            await expect(hex).toHaveAttribute('aria-invalid', 'false');
+            await expect(page.locator('#rgb-string')).toHaveValue('rgb(15, 139, 205)');
+            await rgbCopy.click();
+            expect(await page.evaluate(() => window.testCopies)).toEqual(['#00FF88', 'rgb(15, 139, 205)']);
+
+            await page.evaluate(() => {
+                window.CodeGlimpseClipboard.copy = () => new Promise(resolve => {
+                    window.resolveColorCopy = resolve;
+                });
+            });
+            await hexCopy.click();
+            await hex.fill('#xyz');
+            await page.evaluate(() => { window.resolveColorCopy(true); });
+            for (const button of [hexCopy, rgbCopy, hslCopy]) await expect(button).toBeDisabled();
+            await expect(page.locator('#color-status')).toContainText(
+                route.startsWith('/en/') ? 'valid 3- or 6-digit HEX' : '3 位或 6 位 HEX',
+            );
+        });
+    }
 
     test('generates MD5 and SHA hashes', async ({ page }) => {
         await page.goto('/en/tools/md5/');
@@ -499,6 +631,43 @@ test.describe('online tools', () => {
         await expect(page.locator('#time-status')).toContainText('无效的输入格式');
     });
 
+    test('converts explicit timestamp units and lets users disambiguate DST', async ({ page }) => {
+        await page.goto('/en/tools/time/');
+        await page.locator('#converter-timezone').selectOption('UTC');
+        await page.locator('#timestamp-unit').selectOption('milliseconds');
+        await page.locator('#input-ts').fill('86400000');
+        await page.locator('#btn-to-dt').click();
+        await expect(page.locator('#input-dt')).toHaveValue('1970-01-02 00:00:00');
+        await page.locator('#timestamp-unit').selectOption('microseconds');
+        await page.locator('#converter-timezone').selectOption('America/New_York');
+        await page.locator('#input-dt').fill('2026-11-01 01:30:00');
+        await page.locator('#btn-to-ts').click();
+        await expect(page.locator('#input-ts')).toHaveValue('');
+        await expect(page.getByRole('button', { name: /Earlier: .*05:30:00 UTC/ })).toBeVisible();
+        await page.getByRole('button', { name: /Later: .*06:30:00 UTC/ }).click();
+        await expect(page.locator('#input-ts')).toHaveValue('1793514600000000');
+        await expect(page.locator('#time-choices')).toBeHidden();
+        await page.locator('#input-dt').fill('2026-03-08 02:30:00');
+        await page.locator('#btn-to-ts').click();
+        await expect(page.locator('#time-status')).toContainText('Invalid input format');
+    });
+
+    test('shows the inferred unit and preserves both choices on the Chinese time page', async ({ page }) => {
+        await page.goto('/tools/time/');
+        await page.locator('#converter-timezone').selectOption('UTC');
+        await page.locator('#input-ts').fill('1700000000');
+        await page.locator('#btn-to-dt').click();
+        await expect(page.locator('#time-status')).toContainText('按 秒 (s) 解释');
+        await page.locator('#converter-timezone').selectOption('America/New_York');
+        await page.locator('#input-dt').fill('2026-11-01 01:30:00');
+        await page.locator('#btn-to-ts').click();
+        const choices = page.locator('#time-choices button');
+        await expect(choices).toHaveCount(2);
+        await page.locator('#input-dt').fill('2026-11-01 01:31:00');
+        await expect(page.locator('#time-choices')).toBeHidden();
+        await expect(choices).toHaveCount(0);
+    });
+
     test('encodes and decodes URL components in form mode', async ({ page }) => {
         await page.goto('/en/tools/url/');
 
@@ -512,6 +681,47 @@ test.describe('online tools', () => {
         await expect(page.locator('#url-output')).toHaveValue('hello world+code');
     });
 
+    for (const { route, decodeError } of [
+        { route: '/tools/url/', decodeError: '无法解码' },
+        { route: '/en/tools/url/', decodeError: 'Unable to decode' },
+    ]) {
+        test('URL result requires current input and form mode on ' + route, async ({ page, context }) => {
+            await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+            await page.goto(route);
+            const input = page.locator('#url-input');
+            const output = page.locator('#url-output');
+            const panel = page.locator('#url-output-panel');
+            const copy = page.locator('#url-copy');
+            const decode = page.locator('#url-decode');
+            const encode = page.locator('#url-encode');
+            const form = page.locator('#url-form-mode');
+
+            await input.fill('cat+dog');
+            await decode.click();
+            await expect(output).toHaveValue('cat+dog');
+            await form.check();
+            await expect(panel).toBeHidden();
+            await expect(output).toHaveValue('');
+            await decode.click();
+            await expect(output).toHaveValue('cat dog');
+            await copy.click();
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cat dog');
+
+            await input.fill('%GG');
+            await expect(panel).toHaveAttribute('aria-hidden', 'true');
+            await expect(output).toHaveValue('');
+            await expect(copy).toBeHidden();
+            await encode.click();
+            await expect(output).toHaveValue('%25GG');
+
+            await decode.click();
+            await expect(page.locator('#url-status')).toContainText(decodeError);
+            await expect(panel).toBeHidden();
+            await expect(output).toHaveValue('');
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cat dog');
+        });
+    }
+
     test('decodes JWT content while keeping the signature warning visible', async ({ page }) => {
         await page.goto('/en/tools/jwt/');
 
@@ -521,6 +731,32 @@ test.describe('online tools', () => {
         await expect(page.locator('#jwt-payload')).toHaveValue(/"name": "CodeGlimpse"/);
         await expect(page.locator('#jwt-status')).toContainText('signature not verified');
     });
+
+    for (const { path, pending, decoded, expired } of [
+        { path: '/tools/jwt/', pending: '尚未生效', decoded: 'JWT 已解析', expired: '已过期' },
+        { path: '/en/tools/jwt/', pending: 'not active yet', decoded: 'JWT decoded', expired: 'is expired' },
+    ]) {
+        test(`JWT viewer uses fractional claim boundaries on ${path}`, async ({ page }) => {
+            const start = Date.UTC(2026, 0, 1);
+            const time = start / 1000;
+            const encode = (value) => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+            const sample = [encode({ typ: 'JWT' }), encode({ nbf: time + 0.25, exp: time + 0.75 }), ''].join('.');
+            await page.clock.setFixedTime(start + 249);
+            await page.goto(path);
+            await page.locator('#jwt-input').fill(sample);
+            const decode = page.locator('#jwt-decode');
+            const status = page.locator('#jwt-status');
+            await decode.click();
+            await expect(status).toContainText(pending);
+            await page.clock.setFixedTime(start + 250);
+            await decode.click();
+            await expect(status).toContainText(decoded);
+            await page.clock.setFixedTime(start + 750);
+            await decode.click();
+            await expect(status).toContainText(expired);
+            await expect(status).toContainText(path.startsWith('/en/') ? 'signature not verified' : '签名仍未验证');
+        });
+    }
 
     test('generates and validates version 4 UUIDs', async ({ page }) => {
         await page.goto('/tools/uuid/');
@@ -535,6 +771,35 @@ test.describe('online tools', () => {
         await expect(page.locator('#uuid-validation-status')).toContainText('版本 4');
     });
 
+    for (const [route, valid, invalid] of [
+        ['/tools/uuid/', '版本 4', 'UUID 格式无效'],
+        ['/en/tools/uuid/', 'Version 4', 'Invalid UUID format'],
+    ]) {
+        test(`clears UUID validation status when the input changes (${route})`, async ({ page }) => {
+            await page.route('**/*', (request) => (
+                new URL(request.request().url()).hostname === '127.0.0.1'
+                    ? request.fallback()
+                    : request.abort()
+            ));
+            await page.goto(route);
+            const input = page.locator('#uuid-validate-input');
+            const status = page.locator('#uuid-validation-status');
+            const uuid = '00000000-0000-4000-8000-000000000000';
+
+            await input.fill(uuid);
+            await input.press('Enter');
+            await expect(status).toContainText(valid);
+            await input.press('Backspace');
+            await expect(status).toBeEmpty({ timeout: 1000 });
+            await page.locator('#uuid-validate').click();
+            await expect(status).toHaveText(invalid);
+            await input.fill(uuid);
+            await expect(status).toBeEmpty({ timeout: 1000 });
+            await page.locator('#uuid-validate').click();
+            await expect(status).toContainText(valid);
+        });
+    }
+
     test('tests regular expressions in a worker and previews replacement', async ({ page }) => {
         await page.goto('/en/tools/regex/');
 
@@ -546,6 +811,152 @@ test.describe('online tools', () => {
         await expect(page.locator('#regex-status')).toContainText('2 matches');
         await expect(page.locator('#regex-match-output')).toHaveValue(/#2 @ 4: "b=22"/);
         await expect(page.locator('#regex-replacement-output')).toHaveValue('a:[1] b:[22]');
+    });
+
+    for (const route of ['/tools/regex/', '/en/tools/regex/']) {
+        test(`invalidates regex results on every input edit: ${route}`, async ({ page }) => {
+            await page.goto(route);
+            const pattern = page.locator('#regex-pattern');
+            const input = page.locator('#regex-input');
+            const replacement = page.locator('#regex-replacement');
+            const run = page.locator('#regex-run');
+            const copy = page.locator('#regex-copy');
+            const panel = page.locator('#regex-output');
+            const output = page.locator('#regex-replacement-output');
+            const matches = page.locator('#regex-match-output');
+            await pattern.fill('a');
+            await input.fill('aba');
+            await replacement.fill('x');
+            async function expectInvalidated() {
+                await expect(panel).toBeHidden();
+                await expect(output).toHaveValue('');
+                await expect(matches).toHaveValue('');
+                await expect(copy).toBeDisabled();
+                await expect(page.locator('#regex-status')).toHaveText('');
+            }
+            await run.click();
+            await expect(output).toHaveValue('xbx');
+            await input.fill('aaa');
+            await expectInvalidated();
+            await run.click();
+            await expect(output).toHaveValue('xxx');
+            await replacement.fill('y');
+            await expectInvalidated();
+            await run.click();
+            await expect(output).toHaveValue('yyy');
+            await pattern.fill('b');
+            await expectInvalidated();
+            await run.click();
+            await expect(output).toHaveValue('aaa');
+            await page.locator('[data-regex-flag="i"]').check();
+            await expectInvalidated();
+            await pattern.fill('[');
+            await run.click();
+            await expect(page.locator('#regex-status')).toHaveClass(/error/);
+            await expect(panel).toBeHidden();
+            await expect(copy).toBeDisabled();
+        });
+    }
+
+    test('drops a completed but delayed regex worker reply after clear or replacement run', async ({ page }) => {
+        // Hold actual worker messages at the UI boundary instead of fabricating a result.
+        await page.addInitScript(() => {
+            window.regexHold = true;
+            window.regexReplies = [];
+            window.regexTerminations = 0;
+            const NativeWorker = window.Worker;
+            window.Worker = class extends NativeWorker {
+                set onmessage(handler) {
+                    super.onmessage = handler && ((event) => {
+                        if (window.regexHold) window.regexReplies.push(() => handler.call(this, event));
+                        else handler.call(this, event);
+                    });
+                }
+                terminate() {
+                    window.regexTerminations += 1;
+                    super.terminate();
+                }
+            };
+        });
+        await page.goto('/en/tools/regex/');
+        const pattern = page.locator('#regex-pattern');
+        const input = page.locator('#regex-input');
+        const replacement = page.locator('#regex-replacement');
+        const run = page.locator('#regex-run');
+        const panel = page.locator('#regex-output');
+        const output = page.locator('#regex-replacement-output');
+        const status = page.locator('#regex-status');
+        await pattern.fill('a');
+        await input.fill('a');
+        await replacement.fill('old');
+        await run.click();
+        await page.waitForFunction(() => window.regexReplies.length === 1);
+        await page.locator('#regex-clear').click();
+        await page.evaluate(() => window.regexReplies.shift()());
+        await expect(panel).toBeHidden();
+        await expect(output).toHaveValue('');
+        await expect(status).toHaveText('');
+        await expect(run).toBeEnabled();
+        await pattern.fill('[');
+        await input.fill('a');
+        await run.click();
+        await page.waitForFunction(() => window.regexReplies.length === 1);
+        await pattern.fill('a');
+        await replacement.fill('new');
+        await expect(run).toBeEnabled();
+        await expect.poll(() => page.evaluate(() => window.regexTerminations)).toBeGreaterThanOrEqual(2);
+        await page.evaluate(() => { window.regexHold = false; });
+        await input.press('Control+Enter');
+        await expect(output).toHaveValue('new');
+        await page.evaluate(() => window.regexReplies.shift()());
+        await expect(output).toHaveValue('new');
+        await expect(status).toContainText('Completed with 1 matches');
+        await expect(run).toBeEnabled();
+        // The original bounded execution remains intact and permits a retry.
+        await page.evaluate(() => { window.regexHold = true; });
+        await run.click();
+        await page.waitForFunction(() => window.regexReplies.length === 1);
+        await expect(status).toContainText('Execution exceeded 800 ms');
+        await expect(panel).toBeHidden();
+        await expect(run).toBeEnabled();
+        await page.evaluate(() => { window.regexReplies.shift()(); window.regexHold = false; });
+        await run.click();
+        await expect(output).toHaveValue('new');
+    });
+
+    test('ignores late regex clipboard feedback after the input changes', async ({ page }) => {
+        await page.goto('/en/tools/regex/');
+        await page.locator('#regex-pattern').fill('a');
+        await page.locator('#regex-input').fill('a');
+        await page.locator('#regex-replacement').fill('old');
+        await page.locator('#regex-run').click();
+        await expect(page.locator('#regex-replacement-output')).toHaveValue('old');
+        await page.evaluate(() => {
+            window.CodeGlimpseClipboard.copy = (value) => new Promise((resolve) => {
+                window.regexCopied = value;
+                window.regexFinishCopy = resolve;
+            });
+        });
+        await page.locator('#regex-copy').click();
+        await page.locator('#regex-input').fill('aa');
+        await page.evaluate(() => window.regexFinishCopy(true));
+        await expect(page.locator('#regex-status')).toHaveText('');
+        await expect(page.locator('#regex-copy')).toBeDisabled();
+        await expect(page.locator('#regex-output')).toBeHidden();
+        await expect.poll(() => page.evaluate(() => window.regexCopied)).toBe('old');
+        await page.locator('#regex-run').click();
+        await expect(page.locator('#regex-replacement-output')).toHaveValue('oldold');
+        await expect(page.locator('#regex-copy')).toBeEnabled();
+        await page.locator('#regex-copy').click();
+        await expect.poll(() => page.evaluate(() => window.regexCopied)).toBe('oldold');
+        await page.evaluate(() => window.regexFinishCopy(false));
+        await expect(page.locator('#regex-status')).toContainText('Copy failed');
+        await expect(page.locator('#regex-copy')).toBeEnabled();
+        await page.locator('#regex-copy').click();
+        await page.evaluate(() => window.regexFinishCopy(true));
+        await expect(page.locator('#regex-status')).toHaveText('Copied');
+        await expect(page.locator('#regex-copy')).toHaveText('Copied');
+        await expect(page.locator('#regex-copy')).toBeEnabled();
     });
 
     test('analyzes and transforms text', async ({ page }) => {
@@ -570,6 +981,33 @@ test.describe('online tools', () => {
         );
         await expect(page.locator('#csv-status')).toContainText('Conversion complete');
     });
+
+    for (const route of ['/tools/csv/', '/en/tools/csv/']) {
+        test('round-trips explicitly empty CSV records on ' + route, async ({ page }) => {
+            await page.goto(route);
+            const input = page.locator('#csv-input');
+            const output = page.locator('#csv-output');
+            const convert = page.locator('#csv-convert');
+            await input.fill('name,note\nAda,keep\n\n,\nBo,keep\n');
+            await convert.click();
+            await expect(output).toBeVisible();
+            expect(JSON.parse(await output.inputValue())).toEqual([
+                { name: 'Ada', note: 'keep' }, { name: '', note: '' }, { name: 'Bo', note: 'keep' },
+            ]);
+
+            await page.locator('#csv-mode-json').click();
+            const original = [{ name: '' }, { name: 'Ada' }, { name: '' }];
+            await input.fill(JSON.stringify(original));
+            await convert.click();
+            const csvResult = 'name\n""\nAda\n""';
+            await expect(output).toHaveValue(csvResult);
+
+            await page.locator('#csv-mode-csv').click();
+            await input.fill(csvResult);
+            await convert.click();
+            expect(JSON.parse(await output.inputValue())).toEqual(original);
+        });
+    }
 
     test('encodes and decodes HTML entities as text', async ({ page }) => {
         await page.goto('/en/tools/html/');

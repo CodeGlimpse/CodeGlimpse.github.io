@@ -7,13 +7,13 @@
         compare: '开始对比', clear: '清空', ignoreSpace: '忽略空白差异', ignoreCase: '忽略大小写',
         result: '差异结果', added: '新增', removed: '删除', unchanged: '未改变', required: '请填写两侧文本',
         complete: '对比完成', copied: '已复制', copyFailed: '复制失败，请手动复制', copy: '复制结果', download: '下载报告',
-        noDiff: '两侧文本没有差异', error: '对比失败'
+        noDiff: '两侧文本没有差异', error: '对比失败', changed: '文本或选项已更改，请重新对比。'
     } : {
         left: 'Original text', right: 'Compared text', leftPlaceholder: 'Paste the original content...', rightPlaceholder: 'Paste the content to compare...',
         compare: 'Compare', clear: 'Clear', ignoreSpace: 'Ignore whitespace', ignoreCase: 'Ignore case',
         result: 'Diff result', added: 'Added', removed: 'Removed', unchanged: 'Unchanged', required: 'Fill in both text areas',
         complete: 'Comparison complete', copied: 'Copied', copyFailed: 'Copy failed; please copy manually', copy: 'Copy result', download: 'Download report',
-        noDiff: 'The two texts are identical', error: 'Comparison failed'
+        noDiff: 'The two texts are identical', error: 'Comparison failed', changed: 'Text or options changed. Run Compare again.'
     };
 
     container.innerHTML = [
@@ -36,20 +36,40 @@
     const summary = document.getElementById('diff-summary');
     const status = document.getElementById('diff-status');
     const tool = container.querySelector('.tool-container');
+    const ignoreSpace = document.getElementById('diff-ignore-space');
+    const ignoreCase = document.getElementById('diff-ignore-case');
     const ui = window.CodeGlimpseToolUi;
     let report = '';
 
+    function resetResult() {
+        report = '';
+        output.replaceChildren();
+        summary.textContent = '';
+        outputPanel.hidden = true;
+        outputPanel.setAttribute('aria-hidden', 'true');
+        ui.setOutputState(tool, 'empty');
+    }
+
+    function invalidateResult() {
+        if (!outputPanel.hidden) {
+            resetResult();
+            ui.setStatus(status, 'info', t.changed);
+        } else if (status.classList.contains('error')) {
+            ui.setStatus(status, '', '');
+        }
+    }
+
     function compare() {
+        resetResult();
         if (!left.value.trim() || !right.value.trim()) {
             ui.setStatus(status, 'error', t.required);
             return;
         }
         try {
             const result = window.CodeGlimpseDiff.compare(left.value, right.value, {
-                ignoreWhitespace: document.getElementById('diff-ignore-space').checked,
-                ignoreCase: document.getElementById('diff-ignore-case').checked
+                ignoreWhitespace: ignoreSpace.checked,
+                ignoreCase: ignoreCase.checked
             });
-            output.replaceChildren();
             result.lines.forEach((line) => {
                 const item = document.createElement('li');
                 item.className = 'tool-diff-line tool-diff-line--' + line.type;
@@ -68,21 +88,25 @@
     }
 
     document.getElementById('diff-compare').addEventListener('click', compare);
+    for (const input of [left, right]) input.addEventListener('input', invalidateResult);
+    for (const option of [ignoreSpace, ignoreCase]) option.addEventListener('change', invalidateResult);
     document.getElementById('diff-clear').addEventListener('click', () => {
         left.value = '';
         right.value = '';
-        output.replaceChildren();
-        outputPanel.hidden = true;
-        outputPanel.setAttribute('aria-hidden', 'true');
-        ui.setOutputState(tool, 'empty');
+        resetResult();
         ui.setStatus(status, '', '');
         left.focus();
     });
-    document.getElementById('diff-copy').addEventListener('click', (event) => ui.copy({
-        button: event.currentTarget, value: report, status,
-        messages: { empty: t.required, copied: t.copied, copyFailed: t.copyFailed }
-    }));
-    document.getElementById('diff-download').addEventListener('click', () => ui.download('codeglimpse-diff.txt', report));
+    document.getElementById('diff-copy').addEventListener('click', (event) => {
+        if (!report) return;
+        return ui.copy({
+            button: event.currentTarget, value: report, status,
+            messages: { empty: t.required, copied: t.copied, copyFailed: t.copyFailed }
+        });
+    });
+    document.getElementById('diff-download').addEventListener('click', () => {
+        if (report) ui.download('codeglimpse-diff.txt', report);
+    });
     ui.bindShortcut(left, compare);
     ui.bindShortcut(right, compare);
 })();

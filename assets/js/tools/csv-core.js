@@ -17,7 +17,7 @@
         return delimiter;
     }
 
-    function parse(input, delimiterValue = ',') {
+    function parse(input, delimiterValue = ',', { skipBlankRecords = false } = {}) {
         const delimiter = normalizeDelimiter(delimiterValue);
         const text = String(input).replace(/^\uFEFF/, '');
         if (text === '') return [];
@@ -34,8 +34,11 @@
             state = 'start';
         };
         const pushRow = () => {
+            // A delimiter or quoted field represents actual cells, even if
+            // every value is empty. Only a bare record break can be skipped.
+            const isBare = row.length === 0 && state === 'start';
             pushField();
-            rows.push(row);
+            if (!skipBlankRecords || !isBare) rows.push(row);
             row = [];
         };
 
@@ -95,12 +98,8 @@
         return rows;
     }
 
-    function meaningfulRows(rows) {
-        return rows.filter((row) => row.some((field) => field !== ''));
-    }
-
     function csvToJson(input, options = {}) {
-        const rows = meaningfulRows(parse(input, options.delimiter));
+        const rows = parse(input, options.delimiter, { skipBlankRecords: true });
         if (rows.length === 0) return [];
         if (options.header === false) return rows;
 
@@ -133,7 +132,9 @@
         const delimiter = normalizeDelimiter(delimiterValue);
         return rows.map((row) => {
             if (!Array.isArray(row)) throw new TypeError('CSV rows must be arrays');
-            return row.map((value) => escapeCell(value, delimiter)).join(delimiter);
+            const cells = row.map((value) => escapeCell(value, delimiter));
+            // A single empty cell otherwise looks like a blank line or no CSV.
+            return cells.length === 1 && cells[0] === '' ? '""' : cells.join(delimiter);
         }).join('\n');
     }
 

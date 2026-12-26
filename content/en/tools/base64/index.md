@@ -13,7 +13,7 @@ Base64 is an encoding scheme used to represent binary data in an ASCII string fo
 {{< tool id="base64" >}}
 
 ### Examples and limits
-Encoding `你好` produces `5L2g5aW9`. Input is treated as UTF-8 text; empty input is also valid. The result is generated locally in the browser and is not uploaded.
+Encoding `你好` produces `5L2g5aW9`. This tool reads and writes UTF-8 text, not arbitrary binary files. The result is generated locally and is not uploaded. Use **Download UTF-8 text** to preserve decoded line endings; the preview and clipboard may normalize them.
 
 ### How to use
 - **To Encode**: Paste your plain text into the input box and click the **Encode** button.

@@ -58,7 +58,16 @@
         ui.setStatus(status, 'success', message);
     }
 
+    function resetResult() {
+        output.value = '';
+        outputPanel.hidden = true;
+        outputPanel.setAttribute('aria-hidden', 'true');
+        ui.setOutputState(tool, 'empty');
+        ui.setStatus(status, '', '');
+    }
+
     function process(action) {
+        resetResult();
         if (!input.value) {
             ui.setStatus(status, 'error', t.required);
             return;
@@ -72,16 +81,15 @@
 
     document.getElementById('url-encode').addEventListener('click', () => process('encode'));
     document.getElementById('url-decode').addEventListener('click', () => process('decode'));
+    input.addEventListener('input', resetResult);
+    formMode.addEventListener('change', resetResult);
     document.getElementById('url-clear').addEventListener('click', () => {
         input.value = '';
-        output.value = '';
-        outputPanel.hidden = true;
-        outputPanel.setAttribute('aria-hidden', 'true');
-        ui.setOutputState(tool, 'empty');
-        ui.setStatus(status, '', '');
+        resetResult();
         input.focus();
     });
     document.getElementById('url-copy').addEventListener('click', (event) => {
+        if (outputPanel.hidden) return;
         ui.copy({
             button: event.currentTarget,
             value: output.value,

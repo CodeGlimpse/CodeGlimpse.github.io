@@ -54,7 +54,8 @@
                 push(cursor, 'block-comment');
                 continue;
             }
-            const dollarQuote = remaining.match(/^\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$/)?.[0];
+            // PostgreSQL tags allow high-bit UTF-8 bytes as well as ASCII letters.
+            const dollarQuote = remaining.match(/^\$(?:[A-Za-z_\u0080-\u{10FFFF}][A-Za-z_0-9\u0080-\u{10FFFF}]*)?\$/u)?.[0];
             if (dollarQuote) {
                 const end = source.indexOf(dollarQuote, index + dollarQuote.length);
                 if (end < 0) throw new SyntaxError('Unclosed SQL dollar quote at position ' + (index + 1));
@@ -105,8 +106,16 @@
         return scanSql(input).map((token) => token.value);
     }
 
+    function continuesStringOnNewline(source, previous, current) {
+        return previous?.type === 'quoted' && current.type === 'quoted'
+            && /^(?:[nNeEbBxX]|[uU]&)?'/.test(previous.value)
+            && current.value.startsWith("'")
+            && /[\r\n]/.test(source.slice(previous.end, current.start));
+    }
+
     function formatSql(input, options = {}) {
-        const scanned = scanSql(input);
+        const source = String(input ?? '');
+        const scanned = scanSql(source);
         const tokens = scanned.map((token) => token.value);
         if (!tokens.length) return '';
         const keywordCase = options.keywordCase === 'lower' ? 'lower' : 'upper';
@@ -130,7 +139,9 @@
                 lines.push(indent() + raw);
                 return;
             }
-            if (token === '(') {
+            if (continuesStringOnNewline(source, scanned[index - 1], scanned[index])) {
+                current += '\n' + indent() + token;
+            } else if (token === '(') {
                 const adjacent = index > 0 && scanned[index - 1].end === scanned[index].start;
                 current = current.trimEnd() + (current && !adjacent ? ' ' : '') + '(';
                 depth += 1;
@@ -161,12 +172,13 @@
     }
 
     function minifySql(input) {
-        const tokens = scanSql(input);
+        const source = String(input ?? '');
+        const tokens = scanSql(source);
         let output = '';
         tokens.forEach((token, index) => {
             const previous = tokens[index - 1];
             let separator = previous ? ' ' : '';
-            if (previous?.type === 'line-comment') separator = '\n';
+            if (previous?.type === 'line-comment' || continuesStringOnNewline(source, previous, token)) separator = '\n';
             else if (['(', ')', ',', '.', ';'].includes(token.value) || ['(', '.'].includes(previous?.value)) separator = '';
             output += separator + token.value;
         });

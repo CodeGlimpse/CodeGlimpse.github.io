@@ -13,7 +13,7 @@
             labelHsl: 'HSL (色相, 饱和度, 亮度)',
             placeholderHex: '#000000',
             btnReset: '恢复默认',
-            invalidHex: '请输入有效的 6 位 HEX 颜色值',
+            invalidHex: '请输入有效的 3 位或 6 位 HEX 颜色值',
             reset: '已恢复默认颜色',
             copyBtn: '复制',
             copied: '已复制',
@@ -27,7 +27,7 @@
             labelHsl: 'HSL (Hue, Saturation, Lightness)',
             placeholderHex: '#000000',
             btnReset: 'Reset',
-            invalidHex: 'Enter a valid 6-digit HEX color',
+            invalidHex: 'Enter a valid 3- or 6-digit HEX color',
             reset: 'Default color restored',
             copyBtn: 'Copy',
             copied: 'Copied',
@@ -163,6 +163,9 @@
     const resetButton = document.getElementById('color-reset');
     const status = document.getElementById('color-status');
     const ui = window.CodeGlimpseToolUi;
+    const copyButtons = Array.from(container.querySelectorAll('.btn-copy'));
+    let currentHex = '#3B82F6';
+    let revision = 0;
 
     // Helper: Hex to RGB
     function hexToRgb(hex) {
@@ -184,10 +187,13 @@
         return window.CodeGlimpseColor.hslToRgb(h, s, l);
     }
 
-    function updateUI(hex, r, g, b, h, s, l) {
+    function updateUI(hex, r, g, b, h, s, l, keepHexInput = false) {
+        revision += 1;
+        currentHex = hex;
+        copyButtons.forEach(button => { button.disabled = false; });
         preview.style.backgroundColor = hex;
         picker.value = hex;
-        hexInput.value = hex;
+        if (!keepHexInput) hexInput.value = hex;
         rgbR.value = r;
         rgbG.value = g;
         rgbB.value = b;
@@ -209,15 +215,21 @@
     });
 
     hexInput.addEventListener('input', (e) => {
-        let hex = e.target.value;
-        if (/^#?[0-9A-F]{6}$/i.test(hex)) {
-            if (!hex.startsWith('#')) hex = '#' + hex;
-            hex = hex.toUpperCase();
-            const rgb = hexToRgb(hex);
+        try {
+            const rgb = hexToRgb(e.target.value);
+            const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
             const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
-            updateUI(hex, rgb.r, rgb.g, rgb.b, hsl.h, hsl.s, hsl.l);
+            // Keep shorthand editable so typing the fourth through sixth digits still works.
+            updateUI(hex, rgb.r, rgb.g, rgb.b, hsl.h, hsl.s, hsl.l, true);
             ui.setStatus(status, '', '');
-        } else {
+        } catch {
+            revision += 1;
+            currentHex = '';
+            preview.style.backgroundColor = '';
+            preview.setAttribute('aria-label', t.labelPreview);
+            rgbString.value = '';
+            hslString.value = '';
+            copyButtons.forEach(button => { button.disabled = true; });
             hexInput.setAttribute('aria-invalid', 'true');
             ui.setStatus(status, 'error', t.invalidHex);
         }
@@ -253,17 +265,22 @@
         });
     });
 
-    // Copy buttons logic
-    container.querySelectorAll('.btn-copy').forEach(btn => {
-        btn.onclick = () => {
-            const targetId = btn.getAttribute('data-target');
-            const input = document.getElementById(targetId);
-            ui.copy({
-                button: btn,
-                value: input.value,
-                status,
-                messages: { empty: t.invalidHex, copied: t.copied, copyFailed: t.copyFailed }
-            });
+    copyButtons.forEach(button => {
+        button.onclick = async () => {
+            if (!currentHex) return;
+            const target = button.getAttribute('data-target');
+            const value = target === 'hex-input' ? currentHex : document.getElementById(target).value;
+            const attemptedRevision = revision;
+            button.disabled = true;
+            let copied = false;
+            try {
+                copied = await window.CodeGlimpseClipboard.copy(value);
+            } catch {
+                // Fall back to the localized copy failure message.
+            }
+            if (revision !== attemptedRevision) return;
+            button.disabled = false;
+            ui.setStatus(status, copied ? 'success' : 'error', copied ? t.copied : t.copyFailed);
         };
     });
 

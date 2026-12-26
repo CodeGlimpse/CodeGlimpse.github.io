@@ -38,3 +38,24 @@ test('rejects unsafe delimiters and rows wider than the header', () => {
     assert.throws(() => csv.parse('a,b', '"'), /other than quote/);
     assert.throws(() => csv.csvToJson('name\nAlice\nBob,extra'), /more fields/);
 });
+
+test('preserves explicit empty records while continuing to skip bare separator lines', () => {
+    assert.deepEqual(csv.csvToJson('name,tag\r\nA,x\r\n\r\n,\r\nB,y\r\n'), [
+        { name: 'A', tag: 'x' }, { name: '', tag: '' }, { name: 'B', tag: 'y' }
+    ]);
+    assert.deepEqual(csv.csvToJson('\uFEFF\r\n""\r\n;\r\n\r\n', { delimiter: ';', header: false }), [
+        [''], ['', '']
+    ]);
+    assert.deepEqual(csv.csvToJson('\r\n\n'), []);
+    assert.deepEqual(csv.parse('\r\n""\r\n'), [[''], ['']]);
+    assert.throws(() => csv.csvToJson('name\n,\n'), /more fields/);
+});
+
+test('round-trips a single empty cell instead of writing an ambiguous empty line', () => {
+    assert.equal(csv.jsonToCsv([['']]), '""');
+    const data = [{ label: '' }, { label: '留存' }, { label: '' }];
+    const serialized = csv.jsonToCsv(data);
+    assert.equal(serialized, 'label\n""\n留存\n""');
+    assert.deepEqual(csv.csvToJson(serialized), data);
+    assert.equal(csv.jsonToCsv([]), '');
+});

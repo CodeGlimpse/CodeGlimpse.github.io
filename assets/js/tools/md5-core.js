@@ -8,7 +8,7 @@
     if (root) root.CodeGlimpseMd5 = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     function utf8Bytes(value) {
-        const text = String(value).replace(/\r\n/g, '\n');
+        const text = String(value);
         if (root?.TextEncoder) return new root.TextEncoder().encode(text);
         return Uint8Array.from(unescape(encodeURIComponent(text)), char => char.charCodeAt(0));
     }

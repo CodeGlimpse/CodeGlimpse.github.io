@@ -49,3 +49,53 @@ test('enforces length, count, and deterministic source contracts', () => {
     assert.throws(() => password.generateMany({ length: 8 }, 21, deterministicSource()), /between 1 and 20/);
     assert.throws(() => password.generate({ length: 8 }, () => new Uint8Array(1)), /requested byte count/);
 });
+
+function validPasswordCount(options) {
+    // Independent dynamic program: each transition adds one character from a
+    // selected class, tracking the classes seen so far.
+    const normalized = password.normalizeOptions(options);
+    const size = 1 << normalized.sets.length;
+    let counts = Array(size).fill(0n);
+    counts[0] = 1n;
+    for (let i = 0; i < normalized.length; i += 1) {
+        const next = Array(size).fill(0n);
+        for (let mask = 0; mask < size; mask += 1) {
+            normalized.sets.forEach((set, index) => {
+                next[mask | (1 << index)] += counts[mask] * BigInt(set.characters.length);
+            });
+        }
+        counts = next;
+    }
+    return counts[size - 1];
+}
+
+test('entropy counts only passwords satisfying every selected class', () => {
+    for (let mask = 1; mask < 16; mask += 1) {
+        for (const excludeAmbiguous of [false, true]) {
+            for (const length of [8, 128]) {
+                const options = {
+                    length, excludeAmbiguous,
+                    lower: Boolean(mask & 1), upper: Boolean(mask & 2),
+                    numbers: Boolean(mask & 4), symbols: Boolean(mask & 8)
+                };
+                const expected = Math.log2(Number(validPasswordCount(options)));
+                assert.ok(Math.abs(password.estimateEntropy(options) - expected) < 1e-10,
+                    `entropy mismatch mask ${mask}, length ${length}, exclude ${excludeAmbiguous}`);
+            }
+        }
+    }
+});
+
+test('generation rejects a whole candidate missing a class, then keeps direct uniform draws', () => {
+    const options = { length: 8, lower: true, upper: false, numbers: true, symbols: false };
+    // First candidate has only lower-case letters. Second candidate includes
+    // both classes. Byte 255 is outside the unbiased range for a 36-char pool.
+    const supplied = [0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 26, 1, 27, 2, 28, 3, 29];
+    const source = (count) => Uint8Array.from({ length: count }, (_, index) => supplied[index] ?? 0);
+    assert.equal(password.generate(options, source), 'a0b1c2d3');
+});
+
+test('unusable randomness fails closed instead of forcing required classes', () => {
+    assert.throws(() => password.generate({ length: 8 }, (count) => new Uint8Array(count)),
+        /could not generate a password satisfying every selected class/i);
+});

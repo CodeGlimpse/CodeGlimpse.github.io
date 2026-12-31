@@ -169,3 +169,106 @@ test.describe('isolated QR work', () => {
         await expect(page.locator('#qr-encode-status')).toBeEmpty();
     });
 });
+
+for (const language of ['zh-cn', 'en']) {
+    const prefix = language === 'en' ? '/en' : '';
+    for (const mime of ['image/jpeg', 'image/webp']) {
+        test(`compressed-image preview shows exported ${mime} pixels in ${language}`, async ({ page }) => {
+            await open(page, prefix + '/tools/image/');
+            const bytes = await page.evaluate(async () => {
+                const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 48;
+                const context = canvas.getContext('2d');
+                const image = context.createImageData(canvas.width, canvas.height);
+                // High-frequency color patterns make low-quality JPEG compression visible.
+                for (let i = 0; i < image.data.length; i += 4) {
+                    const x = i / 4 % canvas.width, y = Math.floor(i / 4 / canvas.width);
+                    image.data[i] = (x * 53 + y * 97) % 256;
+                    image.data[i + 1] = (x * 79 + y * 31) % 256;
+                    image.data[i + 2] = (x * 17 + y * 61) % 256;
+                    image.data[i + 3] = 255;
+                }
+                context.putImageData(image, 0, 0);
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                return Array.from(new Uint8Array(await blob.arrayBuffer()));
+            });
+            await page.locator('#image-file').setInputFiles({ name: 'texture.png', mimeType: 'image/png', buffer: Buffer.from(bytes) });
+            await expect(page.locator('#image-convert')).toBeEnabled();
+            await page.locator('#image-format').selectOption(mime);
+            await page.locator('#image-quality').evaluate(input => { input.value = '.1'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+            await page.locator('#image-convert').click();
+            await expect(page.locator('#image-download')).toBeEnabled();
+            const actual = await download(page, '#image-download');
+            const comparison = await page.evaluate(async ({ data, mime }) => {
+                const preview = document.querySelector('#image-result-preview');
+                const original = document.querySelector('#image-original-preview');
+                const decoded = await createImageBitmap(new Blob([new Uint8Array(data)], { type: mime }));
+                const canvas = document.createElement('canvas'); canvas.width = decoded.width; canvas.height = decoded.height;
+                const ctx = canvas.getContext('2d'); ctx.drawImage(decoded, 0, 0); decoded.close();
+                const pixels = c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+                const expected = pixels(canvas), shown = pixels(preview), before = pixels(original);
+                return {
+                    sameSize: preview.width === canvas.width && preview.height === canvas.height,
+                    compressionDifferences: expected.filter((value, i) => value !== before[i]).length,
+                    previewDifferences: expected.filter((value, i) => value !== shown[i]).length,
+                };
+            }, { data: Array.from(actual.buffer), mime });
+            expect(comparison.sameSize).toBe(true);
+            expect(comparison.compressionDifferences).toBeGreaterThan(100);
+            expect(comparison.previewDifferences).toBe(0);
+        });
+    }
+}
+
+test('changing compression settings while the output image decodes discards the old preview', async ({ page }) => {
+    await page.addInitScript(() => {
+        const decode = window.createImageBitmap.bind(window);
+        window.createImageBitmap = async (input, ...options) => {
+            if (window.holdOutputDecode && input.type === 'image/jpeg') {
+                window.outputDecodeStarted = true;
+                await new Promise(resolve => { window.releaseOutputDecode = resolve; });
+            }
+            return decode(input, ...options);
+        };
+    });
+    await open(page, '/tools/image/');
+    await page.locator('#image-file').setInputFiles({ name: 'source.png', mimeType: 'image/png', buffer: await fixture(page) });
+    await expect(page.locator('#image-convert')).toBeEnabled();
+    await page.evaluate(() => { window.holdOutputDecode = true; });
+    await page.locator('#image-convert').click();
+    await expect.poll(() => page.evaluate(() => Boolean(window.outputDecodeStarted))).toBe(true);
+    await page.locator('#image-format').selectOption('image/webp');
+    await page.evaluate(() => { window.holdOutputDecode = false; window.releaseOutputDecode(); });
+    await expect(page.locator('#image-convert')).toBeEnabled();
+    await expect(page.locator('#image-result')).toBeHidden();
+    await expect(page.locator('#image-download')).toBeDisabled();
+    await page.locator('#image-convert').click();
+    await expect(page.locator('#image-download')).toBeEnabled();
+    const actual = await download(page, '#image-download');
+    expect(imageCore.inspect(actual.buffer).format).toBe('webp');
+});
+
+test('image fallback can decode an exported result without createImageBitmap', async ({ page }) => {
+    await page.addInitScript(() => { window.createImageBitmap = undefined; });
+    await open(page, '/tools/image/');
+    await page.locator('#image-file').setInputFiles({ name: 'fallback.png', mimeType: 'image/png', buffer: await fixture(page) });
+    await expect(page.locator('#image-convert')).toBeEnabled();
+    await page.locator('#image-convert').click();
+    await expect(page.locator('#image-download')).toBeEnabled();
+    const actual = await download(page, '#image-download');
+    expect(imageCore.inspect(actual.buffer)).toMatchObject({ width: 80, height: 40, format: 'jpeg' });
+    const matches = await page.evaluate(async data => {
+        const url = URL.createObjectURL(new Blob([new Uint8Array(data)], { type: 'image/jpeg' }));
+        try {
+            const image = new Image();
+            await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = url; });
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width; canvas.height = image.height;
+            canvas.getContext('2d').drawImage(image, 0, 0);
+            const preview = document.querySelector('#image-result-preview');
+            const pixels = c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            const shown = pixels(preview);
+            return pixels(canvas).every((value, i) => value === shown[i]);
+        } finally { URL.revokeObjectURL(url); }
+    }, Array.from(actual.buffer));
+    expect(matches).toBe(true);
+});

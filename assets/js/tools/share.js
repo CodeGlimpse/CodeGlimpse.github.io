@@ -32,18 +32,22 @@
             'json-to-yaml': '[data-yaml-mode="json-to-yaml"]'
         })
     });
+    // These tools have two one-shot actions rather than a persistent mode.
+    // New links distinguish a completed action from an unprocessed draft.
+    const REVERSIBLE_ACTIONS = Object.freeze({
+        base64: Object.freeze({ encode: '#base64-encode', decode: '#base64-decode' }),
+        html: Object.freeze({ encode: '#html-encode', decode: '#html-decode' }),
+        url: Object.freeze({ encode: '#url-encode', decode: '#url-decode' }),
+    });
     const RESTORE_ACTIONS = Object.freeze({
-        base64: '#base64-encode',
         bmi: '#bmi-calc',
         csv: '#csv-convert',
         diff: '#diff-compare',
-        html: '#html-encode',
         json: '[data-action="format"]',
         jsonpath: '#jsonpath-query',
         jwt: '#jwt-decode',
         regex: '#regex-run',
         sql: '#sql-format',
-        url: '#url-encode',
         xml: '#xml-format',
         yaml: '#yaml-convert'
     });
@@ -154,12 +158,28 @@
         return modes && typeof mode === 'string' && Object.hasOwn(modes, mode) ? { mode } : {};
     }
 
+    function reversibleActions(tool) {
+        return Object.hasOwn(REVERSIBLE_ACTIONS, tool) ? REVERSIBLE_ACTIONS[tool] : null;
+    }
+
+    function collectAction(wrapper) {
+        const actions = reversibleActions(wrapper.id.replace(/^tool-/, ''));
+        if (!actions) return {};
+        const dataset = wrapper.querySelector('.tool-container')?.dataset;
+        const action = dataset?.shareAction;
+        return {
+            action: dataset?.outputState === 'ready' && typeof action === 'string' && Object.hasOwn(actions, action)
+                ? action : 'none'
+        };
+    }
+
     function collectShareState(wrapper) {
         return {
             version: 1,
             tool: wrapper.id.replace(/^tool-/, ''),
             language: wrapper.getAttribute('data-lang') || 'en',
             ...collectMode(wrapper),
+            ...collectAction(wrapper),
             fields: collectFields(wrapper, false)
         };
     }
@@ -171,6 +191,7 @@
             tool: wrapper.id.replace(/^tool-/, ''),
             language: wrapper.getAttribute('data-lang') || 'en',
             ...collectMode(wrapper),
+            ...collectAction(wrapper),
             path: document?.location?.pathname || '',
             fields: collectFields(wrapper, true),
             display: collectDisplayValues(wrapper)
@@ -206,14 +227,27 @@
         return restored;
     }
 
-    function triggerRestoreAction(wrapper) {
-        const tool = wrapper.id.replace(/^tool-/, '');
-        const selector = RESTORE_ACTIONS[tool];
-        if (!selector) return false;
+    function restoreActionSelector(tool, state) {
+        const actions = reversibleActions(tool);
+        if (!actions) return Object.hasOwn(RESTORE_ACTIONS, tool) ? RESTORE_ACTIONS[tool] : null;
+        // Legacy v1 links omitted the action and always encoded.
+        const action = state.action === undefined ? 'encode' : state.action;
+        if (action === 'none') return null;
+        if (typeof action !== 'string' || !Object.hasOwn(actions, action)) {
+            throw new Error('Invalid share action');
+        }
+        return actions[action];
+    }
+
+    function triggerRestoreAction(wrapper, selector, reversibleTool) {
         const action = wrapper.querySelector(selector);
         if (!action || action.disabled) return false;
-        const hasInput = [...wrapper.querySelectorAll('input:not([readonly]), textarea:not([readonly])')]
-            .some((control) => String(control.value ?? '').trim());
+        // A whitespace-only string is valid input to these encoders. The
+        // checkbox's default value must not count as converter text.
+        const hasInput = reversibleTool
+            ? String(wrapper.querySelector('#' + reversibleTool + '-input')?.value ?? '').length > 0
+            : [...wrapper.querySelectorAll('input:not([readonly]), textarea:not([readonly])')]
+                .some((control) => String(control.value ?? '').trim());
         if (!hasInput) return false;
         action.click();
         return true;
@@ -222,6 +256,8 @@
     function restoreShareState(wrapper, state) {
         const tool = wrapper.id.replace(/^tool-/, '');
         if (state?.tool !== tool) throw new Error('Invalid share tool');
+        // Validate before any field or conversion direction is changed.
+        restoreActionSelector(tool, state);
         const modes = MODE_BUTTONS[tool];
         if (modes) {
             const mode = state.mode === undefined ? Object.keys(modes)[0] : state.mode;
@@ -237,10 +273,17 @@
         return restoreFields(wrapper, state.fields);
     }
 
-    function triggerRestoreWhenReady(wrapper, windowObject) {
+    function triggerRestoreWhenReady(wrapper, windowObject, state, isCurrent) {
+        const tool = wrapper.id.replace(/^tool-/, '');
+        const selector = restoreActionSelector(tool, state);
+        if (!selector) return;
+        // Reversible converters are ready when their fields are restored.
+        // Never let a delayed click process a later draft from these tools.
+        const reversibleTool = reversibleActions(tool) ? tool : null;
         let attempts = 0;
         const retry = () => {
-            if (triggerRestoreAction(wrapper) || attempts >= 40) return;
+            if (!isCurrent()) return;
+            if (triggerRestoreAction(wrapper, selector, reversibleTool) || reversibleTool || attempts >= 40) return;
             attempts += 1;
             windowObject.setTimeout(retry, 25);
         };
@@ -356,7 +399,9 @@
             }
         });
 
+        let restoreRevision = 0;
         const restoreFromHash = () => {
+            const revision = ++restoreRevision;
             try {
                 const privateHash = windowObject.__codeglimpsePrivateShareHash;
                 const state = parseShareHash(privateHash || windowObject.location.hash);
@@ -364,7 +409,7 @@
                 restoreShareState(wrapper, state);
                 // Let the tool finish its own event wiring before invoking a
                 // button-based calculation (for example JSON or CSV).
-                triggerRestoreWhenReady(wrapper, windowObject);
+                triggerRestoreWhenReady(wrapper, windowObject, state, () => revision === restoreRevision);
                 notify('success', t.restored);
             } catch (error) {
                 notify('error', error.message === 'Share state is too large' ? t.tooLarge : t.invalid);

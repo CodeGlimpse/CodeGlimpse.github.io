@@ -50,7 +50,8 @@
     const tool = container.querySelector('.tool-text-tool');
     const ui = window.CodeGlimpseToolUi;
 
-    function showResult(value, message) {
+    function showResult(value, message, action) {
+        tool.dataset.shareAction = action;
         output.value = value;
         outputPanel.hidden = false;
         outputPanel.setAttribute('aria-hidden', 'false');
@@ -59,6 +60,7 @@
     }
 
     function resetResult() {
+        delete tool.dataset.shareAction;
         output.value = '';
         outputPanel.hidden = true;
         outputPanel.setAttribute('aria-hidden', 'true');
@@ -73,7 +75,7 @@
             return;
         }
         try {
-            showResult(window.CodeGlimpseUrl[action](input.value, formMode.checked), action === 'encode' ? t.encoded : t.decoded);
+            showResult(window.CodeGlimpseUrl[action](input.value, formMode.checked), action === 'encode' ? t.encoded : t.decoded, action);
         } catch (error) {
             ui.setStatus(status, 'error', action === 'encode' ? t.encodeFailed : t.decodeFailed);
         }

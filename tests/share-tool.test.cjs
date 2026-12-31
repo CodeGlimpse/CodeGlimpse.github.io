@@ -134,3 +134,47 @@ test('restores legacy links to the default direction and rejects unknown modes',
         assert.equal(input.value, 'original');
     }
 });
+
+function reversibleFixture(tool) {
+    const input = { id: tool + '-input', type: 'textarea', dataset: {}, value: 'encoded', dispatchEvent() {} };
+    const container = { dataset: { outputState: 'ready', shareAction: 'decode' } };
+    const wrapper = {
+        id: 'tool-' + tool,
+        getAttribute: () => 'en',
+        contains: control => control === input,
+        ownerDocument: { getElementById: id => id === input.id ? input : null },
+        querySelectorAll: selector => selector === 'input, textarea, select' ? [input] : [],
+        querySelector: selector => selector === '.tool-container' ? container : null,
+    };
+    return { input, container, wrapper };
+}
+
+test('reversible tool shares record only the current completed action or an explicit draft', () => {
+    for (const tool of ['base64', 'html', 'url']) {
+        const { wrapper, container } = reversibleFixture(tool);
+        assert.equal(share.collectShareState(wrapper).action, 'decode');
+        assert.equal(share.collectSnapshot(wrapper).action, 'decode');
+        container.dataset.shareAction = 'encode';
+        assert.equal(share.collectShareState(wrapper).action, 'encode');
+        container.dataset.outputState = 'empty';
+        assert.equal(share.collectShareState(wrapper).action, 'none');
+        container.dataset.outputState = 'ready';
+        container.dataset.shareAction = 'constructor';
+        assert.equal(share.collectSnapshot(wrapper).action, 'none');
+    }
+});
+
+test('reversible share action accepts only explicit allowlisted strings and rejects invalid actions before changing fields', () => {
+    for (const tool of ['base64', 'html', 'url']) {
+        for (const action of [undefined, 'encode', 'decode', 'none']) {
+            const { wrapper, input } = reversibleFixture(tool);
+            assert.equal(share.restoreShareState(wrapper, { tool, ...(action === undefined ? {} : { action }), fields: [{ id: input.id, value: 'restored' }] }), 1);
+            assert.equal(input.value, 'restored');
+        }
+        for (const action of ['constructor', '__proto__', '#external-button', '', null, ['decode']]) {
+            const { wrapper, input } = reversibleFixture(tool);
+            assert.throws(() => share.restoreShareState(wrapper, { tool, action, fields: [{ id: input.id, value: 'changed' }] }), /Invalid share action/);
+            assert.equal(input.value, 'encoded');
+        }
+    }
+});

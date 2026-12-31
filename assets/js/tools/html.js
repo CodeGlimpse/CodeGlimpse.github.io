@@ -47,6 +47,7 @@
     const ui = window.CodeGlimpseToolUi;
 
     function clearOutput() {
+        delete tool.dataset.shareAction;
         output.value = '';
         outputPanel.hidden = true;
         outputPanel.setAttribute('aria-hidden', 'true');
@@ -66,6 +67,7 @@
         outputPanel.hidden = false;
         outputPanel.setAttribute('aria-hidden', 'false');
         copyButton.disabled = false;
+        tool.dataset.shareAction = mode;
         ui.setOutputState(tool, 'ready');
         ui.setStatus(status, 'success', mode === 'encode' ? t.encoded : t.decoded);
     }

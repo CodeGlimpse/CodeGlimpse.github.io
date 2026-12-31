@@ -128,6 +128,7 @@
     let result = null;
 
     function resetResult() {
+        delete workbench.dataset.shareAction;
         result = null;
         output.value = '';
         resultGroup.hidden = true;
@@ -135,7 +136,8 @@
         ui.setOutputState(workbench, 'empty');
     }
 
-    const showResult = (val) => {
+    const showResult = (val, action) => {
+        workbench.dataset.shareAction = action;
         result = val;
         output.value = val;
         resultGroup.hidden = false;
@@ -159,7 +161,7 @@
             return;
         }
         try {
-            showResult(window.CodeGlimpseBase64.encode(str));
+            showResult(window.CodeGlimpseBase64.encode(str), 'encode');
             ui.setStatus(status, 'success', t.encoded);
         } catch (e) {
             ui.setStatus(status, 'error', t.encodeError);
@@ -174,7 +176,7 @@
             return;
         }
         try {
-            showResult(window.CodeGlimpseBase64.decode(str));
+            showResult(window.CodeGlimpseBase64.decode(str), 'decode');
             ui.setStatus(status, 'success', t.decoded);
         } catch (e) {
             ui.setStatus(status, 'error', t.errorInvalid);

@@ -15,16 +15,30 @@
     }
 
     function inline(value) {
-        let text = escapeHtml(value);
-        text = text.replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>');
+        const source = String(value);
+        // Hold code and links apart from emphasis; never format their contents
+        // or escape an already escaped URL a second time.
+        let marker = '\x01CGMD';
+        while (source.includes(marker)) marker += 'Z';
+        const tokens = [];
+        let text = '';
+        let offset = 0;
+        const pattern = /\x60([^\x60]+)\x60|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+        for (const match of source.matchAll(pattern)) {
+            text += escapeHtml(source.slice(offset, match.index));
+            const markup = match[1] !== undefined
+                ? '<code>' + escapeHtml(match[1]) + '</code>'
+                : '<a href="' + escapeHtml(safeUrl(match[3])) + '" rel="noreferrer noopener">' + inline(match[2]) + '</a>';
+            text += marker + tokens.length + '\x02';
+            tokens.push(markup);
+            offset = match.index + match[0].length;
+        }
+        text += escapeHtml(source.slice(offset));
         text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
         text = text.replace(/__([^_]+)__/g, '<strong>$1</strong>');
         text = text.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>');
         text = text.replace(/(?<!_)_([^_]+)_(?!_)/g, '<em>$1</em>');
-        text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (match, label, url) => (
-            '<a href="' + escapeHtml(safeUrl(url)) + '" rel="noreferrer noopener">' + label + '</a>'
-        ));
-        return text;
+        return text.replace(new RegExp(marker + '(\\d+)\x02', 'g'), (_, id) => tokens[Number(id)]);
     }
 
     function render(markdown) {

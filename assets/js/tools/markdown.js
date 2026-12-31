@@ -11,7 +11,7 @@
         example: 'Example', clear: 'Clear', copyHtml: 'Copy HTML', download: 'Download HTML',
         required: 'Enter Markdown', complete: 'Preview updated', copied: 'Copied', copyFailed: 'Copy failed; please copy manually'
     };
-    const example = '# CodeGlimpse\\n\\nA **local-first** Markdown preview.\\n\\n- Safe HTML\\n- Code blocks\\n\\n\\x60\\x60\\x60js\\nconst ready = true;\\n\\x60\\x60\\x60';
+    const example = ['# CodeGlimpse', '', 'A **local-first** Markdown preview.', '', '- Safe HTML', '- Code blocks', '', '```js', 'const ready = true;', '```'].join('\n');
 
     container.innerHTML = [
         '<div class="tool-container tool-text-tool" data-output-state="empty">',
@@ -19,7 +19,7 @@
         '<div class="tool-field"><label class="tool-label" for="markdown-input">' + t.input + '</label><textarea class="tool-input tool-code-input" id="markdown-input" rows="15" spellcheck="false" placeholder="' + t.placeholder + '"></textarea></div>',
         '<div class="tool-field"><span class="tool-label">' + t.preview + '</span><div class="tool-markdown-preview" id="markdown-preview" aria-live="polite"></div></div>',
         '</div>',
-        '<div class="tool-actions"><button type="button" class="tool-btn tool-btn--primary" id="markdown-example">' + t.example + '</button><button type="button" class="tool-btn tool-btn--secondary" id="markdown-clear">' + t.clear + '</button><button type="button" class="tool-btn tool-btn--copy" id="markdown-copy">' + t.copyHtml + '</button><button type="button" class="tool-btn tool-btn--secondary" id="markdown-download">' + t.download + '</button></div>',
+        '<div class="tool-actions"><button type="button" class="tool-btn tool-btn--primary" id="markdown-example">' + t.example + '</button><button type="button" class="tool-btn tool-btn--secondary" id="markdown-clear">' + t.clear + '</button><button type="button" class="tool-btn tool-btn--copy" id="markdown-copy" disabled>' + t.copyHtml + '</button><button type="button" class="tool-btn tool-btn--secondary" id="markdown-download" disabled>' + t.download + '</button></div>',
         '<div class="tool-status" id="markdown-status" role="status" aria-live="polite"></div>',
         '</div>'
     ].join('');
@@ -29,9 +29,15 @@
     const status = document.getElementById('markdown-status');
     const tool = container.querySelector('.tool-container');
     const ui = window.CodeGlimpseToolUi;
+    const copyButton = document.getElementById('markdown-copy');
+    const downloadButton = document.getElementById('markdown-download');
     let html = '';
+    let revision = 0;
 
     function render() {
+        revision += 1;
+        copyButton.disabled = true;
+        downloadButton.disabled = true;
         if (!input.value.trim()) {
             preview.replaceChildren();
             html = '';
@@ -42,6 +48,8 @@
         html = window.CodeGlimpseMarkdown.render(input.value);
         preview.innerHTML = html;
         ui.setOutputState(tool, 'ready');
+        copyButton.disabled = !html;
+        downloadButton.disabled = !html;
         ui.setStatus(status, 'success', t.complete);
     }
 
@@ -55,9 +63,19 @@
         input.focus();
     });
     input.addEventListener('input', render);
-    document.getElementById('markdown-copy').addEventListener('click', (event) => ui.copy({
-        button: event.currentTarget, value: html, status,
-        messages: { empty: t.required, copied: t.copied, copyFailed: t.copyFailed }
-    }));
-    document.getElementById('markdown-download').addEventListener('click', () => ui.download('codeglimpse.html', html, 'text/html;charset=utf-8'));
+    copyButton.addEventListener('click', async () => {
+        if (!html || copyButton.disabled) return;
+        const token = revision;
+        const value = html;
+        copyButton.disabled = true;
+        const copied = await ui.copy({
+            value, messages: { empty: t.required, copied: t.copied, copyFailed: t.copyFailed }
+        });
+        if (token !== revision) return;
+        copyButton.disabled = false;
+        ui.setStatus(status, copied ? 'success' : 'error', copied ? t.copied : t.copyFailed);
+    });
+    downloadButton.addEventListener('click', () => {
+        if (html) ui.download('codeglimpse.html', html, 'text/html;charset=utf-8');
+    });
 })();

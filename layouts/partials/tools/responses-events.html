@@ -22,7 +22,8 @@
         <summary>{{ if $zh }}另外检查请求 JSON（选填）{{ else }}Check separate request JSON (optional){{ end }}</summary>
         <label for="responses-events-request">{{ if $zh }}脱敏后的请求 JSON{{ else }}Redacted request JSON{{ end }}</label>
         <textarea id="responses-events-request" rows="3" maxlength="65536" autocomplete="off" autocapitalize="off"
-            autocorrect="off" spellcheck="false" aria-describedby="responses-privacy" data-request-input></textarea>
+            autocorrect="off" spellcheck="false" aria-describedby="responses-privacy responses-request-help" data-request-input></textarea>
+        <p id="responses-request-help">{{ if $zh }}可填单个脱敏 HTTP 创建响应正文，或 WebSocket response.create 请求 JSON。{{ else }}Use one redacted HTTP create body or WebSocket response.create request JSON.{{ end }}</p>
     </details>
 
     <p id="responses-privacy">{{ if $zh }}请只使用已脱敏的样本，不要粘贴密钥、请求头、个人资料或完整生产日志。每个输入最多 64 KiB、2,048 行。{{ else }}Use redacted samples only. Do not paste keys, request headers, personal data, or full production logs. Limit: 64 KiB and 2,048 lines per input.{{ end }}</p>

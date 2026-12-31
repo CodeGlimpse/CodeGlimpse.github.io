@@ -12,6 +12,7 @@
         ['response.failed', 'failed'],
         ['response.incomplete', 'incomplete'],
     ]);
+    const CLIENT_EVENTS = new Set(['response.create', 'response.steer']);
     const SNAPSHOT_STATUSES = new Set(['completed', 'failed', 'incomplete', 'cancelled', 'queued', 'in_progress']);
     const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
     const own = (value, key) => object(value) && Object.hasOwn(value, key) ? value[key] : undefined;
@@ -20,6 +21,8 @@
         const id = own(value, 'id');
         return typeof id === 'string' && id.trim() ? id : null;
     }
+
+    function isClientEvent(value) { return CLIENT_EVENTS.has(own(value, 'type')); }
 
     function isResponseEvent(value) {
         const type = own(value, 'type');
@@ -47,7 +50,17 @@
             return { status: 'invalid-json', effort: 'not-shown' };
         }
         if (!object(value)) return { status: 'invalid-shape', effort: 'not-shown' };
-        if (own(value, 'object') === 'response' || isResponseEvent(value)) {
+        if (own(value, 'object') === 'response') {
+            return { status: 'response-not-request', effort: 'not-shown' };
+        }
+        // Responses WebSocket response.create is a client event with the
+        // ordinary create body at the top level, not a server response event
+        // or the nested response object used by a different protocol.
+        if (own(value, 'type') === 'response.create') {
+            if (own(value, 'response') !== undefined) return { status: 'invalid-shape', effort: 'not-shown' };
+        } else if (isClientEvent(value)) {
+            return { status: 'client-event-not-create', effort: 'not-shown' };
+        } else if (isResponseEvent(value)) {
             return { status: 'response-not-request', effort: 'not-shown' };
         }
         return { status: 'observed', effort: effort(own(own(value, 'reasoning'), 'effort')) };
@@ -60,6 +73,8 @@
     function collect() {
         const ids = new Set();
         const terminalKinds = new Set();
+        const streamIds = new Set();
+        let seenUnnamedStream = false;
         const returnedEfforts = new Set();
         const terminalTokens = new Set();
         const warnings = new Set();
@@ -73,6 +88,20 @@
         function warn(reason, blocksConclusion = false) {
             warnings.add(reason);
             if (blocksConclusion) severe = true;
+        }
+
+        function noteStream(payload) {
+            const stream = own(payload, 'stream_id');
+            if (stream === undefined) seenUnnamedStream = true;
+            else if (typeof stream === 'string' && /^[A-Za-z0-9._-]{1,256}$/.test(stream)) streamIds.add(stream);
+            else {
+                warn('invalid-stream-id', true);
+                return;
+            }
+            // Named WebSocket streams can run independently; a server event
+            // without a lane marker cannot safely be tied to a named stream
+            // in a sanitized or mixed capture. Never merge their evidence.
+            if (streamIds.size > 1 || (streamIds.size && seenUnnamedStream)) warn('mixed-streams', true);
         }
 
         function noteResponse(value, terminal) {
@@ -100,6 +129,11 @@
                 return;
             }
 
+            if (isClientEvent(payload)) {
+                warn('client-event', true);
+                return;
+            }
+            if (type.startsWith('response.') || type === 'error') noteStream(payload);
             if (seenDone && (type.startsWith('response.') || type === 'error')) warn('attempt-boundary', true);
             if (type === 'response.created') {
                 // IDs may be absent in a sanitized capture. Do not combine
@@ -228,6 +262,7 @@
         let value;
         try { value = JSON.parse(text); } catch { return report('invalid-json'); }
         if (!object(value)) return report('invalid-shape');
+        if (isClientEvent(value)) return report('request-not-response');
 
         const captured = collect();
         if (own(value, 'object') === 'response') return captured.finish(captured.noteSnapshot(value));

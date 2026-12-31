@@ -254,3 +254,64 @@ test('later nonterminal Responses events make a terminal capture ambiguous witho
         }
     }
 });
+
+test('accepts a flat Responses WebSocket create request, not client steering or server responses', () => {
+    const marker = 'private-lane-and-input-fixture';
+    assert.deepEqual(readRequest(JSON.stringify({
+        type: 'response.create', stream_id: marker, input: marker,
+        reasoning: { effort: 'high' },
+    })), { status: 'observed', effort: 'high' });
+    assert.deepEqual(readRequest(JSON.stringify({ type: 'response.create', reasoning: { effort: 'persistent' } })),
+        { status: 'observed', effort: 'unrecognized' });
+    assert.deepEqual(readRequest(JSON.stringify({ type: 'response.create', response: { reasoning: { effort: 'high' } } })),
+        { status: 'invalid-shape', effort: 'not-shown' });
+    assert.deepEqual(readRequest(JSON.stringify({ type: 'response.create', object: 'response', reasoning: { effort: 'high' } })),
+        { status: 'response-not-request', effort: 'not-shown' });
+    assert.deepEqual(readRequest(JSON.stringify({ type: 'response.steer', reasoning: { effort: 'high' } })),
+        { status: 'client-event-not-create', effort: 'not-shown' });
+});
+
+test('never treats outbound WebSocket client events as response evidence', () => {
+    for (const kind of ['response.create', 'response.steer']) {
+        const outbound = { type: kind, stream_id: 'private-client-lane', reasoning: { effort: 'high' } };
+        assert.deepEqual(json(outbound), {
+            status: 'request-not-response', warnings: [], events: 0,
+            responseEffort: 'not-shown', reasoningTokens: null,
+        });
+        const result = sse(frame(outbound) + frame(capture('completed', {
+            reasoning: { effort: 'medium' }, usage: { output_tokens_details: { reasoning_tokens: 19 } },
+        })));
+        assert.equal(result.status, 'ambiguous');
+        assert.ok(result.warnings.includes('client-event'));
+        assert.equal(result.responseEffort, 'not-shown');
+        assert.equal(result.reasoningTokens, null);
+        assert.doesNotMatch(JSON.stringify(result), /private-client-lane/);
+    }
+});
+
+test('uses explicit named WebSocket stream boundaries even when IDs were redacted', () => {
+    const terminal = { ...capture('completed', { reasoning: { effort: 'medium' },
+        usage: { output_tokens_details: { reasoning_tokens: 19 } } }), stream_id: 'private-stream-a' };
+    const delta = { type: 'response.output_text.delta', stream_id: 'private-stream-a', delta: 'private-output' };
+    const one = sse(frame(delta) + frame(terminal));
+    assert.equal(one.status, 'completed');
+    assert.equal(one.reasoningTokens, 19);
+    assert.deepEqual(one.warnings, []);
+    for (const mixed of [
+        { ...delta, stream_id: 'private-stream-b' },
+        { ...delta, stream_id: undefined },
+        { ...delta, stream_id: null },
+        { ...delta, stream_id: '' },
+        { ...delta, stream_id: 'x'.repeat(257) },
+    ]) {
+        const result = sse(frame(mixed) + frame(terminal));
+        assert.equal(result.status, 'ambiguous');
+        assert.ok(result.warnings.includes('mixed-streams') || result.warnings.includes('invalid-stream-id'));
+        assert.equal(result.events, 2);
+        assert.equal(result.reasoningTokens, null);
+        assert.equal(result.responseEffort, 'not-shown');
+        assert.doesNotMatch(JSON.stringify(result), /private-stream|private-output/);
+    }
+    assert.equal(json(terminal).status, 'completed');
+    assert.deepEqual(json({ ...terminal, stream_id: ['private-stream'] }).warnings, ['invalid-stream-id']);
+});

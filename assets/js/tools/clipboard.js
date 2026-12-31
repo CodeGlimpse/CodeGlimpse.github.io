@@ -13,6 +13,9 @@
         if (!root.document || !root.document.body) return false;
         const textarea = root.document.createElement('textarea');
         textarea.value = text;
+        // Textarea values normalize CR and CRLF. Do not report a successful
+        // fallback copy if the browser already changed the supplied text.
+        if (textarea.value !== text) return false;
         textarea.setAttribute('readonly', '');
         textarea.style.position = 'fixed';
         textarea.style.opacity = '0';

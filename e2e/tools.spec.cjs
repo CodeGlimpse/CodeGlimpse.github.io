@@ -461,6 +461,47 @@ test.describe('online tools', () => {
         await expect(page.locator('#bmi-result')).toBeHidden();
     });
 
+    for (const route of ['/tools/bmi/', '/en/tools/bmi/']) {
+        test(`BMI only shows a result and error for current measurements: ${route}`, async ({ page }) => {
+            await page.goto(route);
+            const height = page.locator('#bmi-height');
+            const weight = page.locator('#bmi-weight');
+            const result = page.locator('#bmi-result');
+            const error = page.locator('#bmi-error');
+            const calc = page.locator('#bmi-calc');
+
+            await height.fill('175');
+            await weight.fill('70');
+            await calc.click();
+            await expect(result).toBeVisible();
+            await expect(result.locator('.bmi-value')).toHaveText('BMI: 22.9');
+
+            await weight.fill('80');
+            await expect(result).toBeHidden();
+            await expect(result.locator('.bmi-value')).toBeEmpty();
+            await expect(result.locator('.bmi-status')).toBeEmpty();
+            await weight.press('Enter');
+            await expect(result.locator('.bmi-value')).toHaveText('BMI: 26.1');
+            await height.focus();
+            await expect(result).toBeVisible();
+
+            await height.fill('200');
+            await expect(result).toBeHidden();
+            await calc.click();
+            await expect(result.locator('.bmi-value')).toHaveText('BMI: 20.0');
+
+            await height.fill('');
+            await expect(result).toBeHidden();
+            await calc.click();
+            await expect(error).not.toBeEmpty();
+            await height.fill('165');
+            await expect(error).toBeEmpty();
+            await expect(result).toBeHidden();
+            await calc.click();
+            await expect(result.locator('.bmi-value')).toHaveText('BMI: 29.4');
+        });
+    }
+
     test('converts and resets colors with validation feedback', async ({ page }) => {
         await page.goto('/en/tools/color/');
 

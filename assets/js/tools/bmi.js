@@ -117,6 +117,14 @@
     const clearButton = document.getElementById('bmi-clear');
     const ui = window.CodeGlimpseToolUi;
 
+    function clearResult() {
+        resBox.hidden = true;
+        valSpan.textContent = '';
+        statSpan.textContent = '';
+        statSpan.style.backgroundColor = '';
+        ui.setStatus(errorSpan, '', '');
+    }
+
     function calculate() {
         const height = heightInput.value;
         const weight = weightInput.value;
@@ -143,15 +151,14 @@
             statSpan.style.backgroundColor = color;
             ui.setStatus(errorSpan, '', '');
         } catch (error) {
-            resBox.hidden = true;
-            valSpan.innerText = '';
-            statSpan.innerText = '';
+            clearResult();
             ui.setStatus(errorSpan, 'error', t.errorInvalid);
         }
     }
 
     btn.addEventListener('click', calculate);
     [heightInput, weightInput].forEach(input => {
+        input.addEventListener('input', clearResult);
         input.addEventListener('keydown', event => {
             if (event.key === 'Enter') {
                 event.preventDefault();
@@ -163,10 +170,7 @@
     clearButton.addEventListener('click', () => {
         heightInput.value = '';
         weightInput.value = '';
-        resBox.hidden = true;
-        valSpan.innerText = '';
-        statSpan.innerText = '';
-        ui.setStatus(errorSpan, '', '');
+        clearResult();
         heightInput.focus();
     });
 })();

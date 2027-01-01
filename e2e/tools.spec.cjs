@@ -695,6 +695,67 @@ test.describe('online tools', () => {
         await expect(page.locator('#xml-status')).toContainText('Invalid XML');
     });
 
+    for (const path of ['/tools/xml/', '/en/tools/xml/']) {
+        test(`XML output belongs to the current input: ${path}`, async ({ page }) => {
+            await page.goto(path);
+            const input = page.locator('#xml-input');
+            const output = page.locator('#xml-output');
+            const panel = page.locator('#xml-output-panel');
+            await input.fill('<root><old/></root>');
+            await page.locator('#xml-format').click();
+            await expect(panel).toBeVisible();
+            await input.fill('<root><new/></root>');
+            await expect(panel).toBeHidden();
+            await expect(output).toHaveValue('');
+            await expect(page.locator('#xml-copy')).toBeDisabled();
+            await expect(page.locator('#xml-download')).toBeDisabled();
+            await expect(page.locator('#xml-status')).toBeEmpty();
+            await page.locator('#xml-validate').click();
+            await expect(panel).toBeHidden();
+            await expect(page.locator('#xml-status')).toHaveClass(/success/);
+            await page.locator('#xml-minify').click();
+            await expect(output).toHaveValue('<root><new/></root>');
+            const [download] = await Promise.all([
+                page.waitForEvent('download'),
+                page.locator('#xml-download').click(),
+            ]);
+            const stream = await download.createReadStream();
+            const chunks = [];
+            for await (const chunk of stream) chunks.push(chunk);
+            expect(Buffer.concat(chunks).toString('utf8')).toBe('<root><new/></root>');
+            await page.locator('#xml-validate').click();
+            await expect(panel).toBeHidden();
+            await expect(output).toHaveValue('');
+            await input.fill('');
+            await page.locator('#xml-format').click();
+            await expect(page.locator('#xml-status')).toHaveClass(/error/);
+            await expect(panel).toBeHidden();
+        });
+
+        test(`XML late clipboard completion cannot replace current status: ${path}`, async ({ page }) => {
+            await page.goto(path);
+            await page.evaluate(() => {
+                window.CodeGlimpseClipboard.copy = () => new Promise(resolve => {
+                    window.finishXmlCopy = resolve;
+                });
+            });
+            await page.locator('#xml-input').fill('<old/>');
+            await page.locator('#xml-format').click();
+            await page.locator('#xml-copy').click();
+            await expect.poll(() => page.evaluate(() => typeof window.finishXmlCopy)).toBe('function');
+            await page.locator('#xml-input').fill('<broken>');
+            await page.locator('#xml-format').click();
+            await expect(page.locator('#xml-status')).toHaveClass(/error/);
+            const before = await page.locator('#xml-status').textContent();
+            await page.evaluate(async () => {
+                window.finishXmlCopy(true);
+                await new Promise(resolve => setTimeout(resolve, 50));
+            });
+            await expect(page.locator('#xml-status')).toHaveText(before);
+            await expect(page.locator('#xml-output-panel')).toBeHidden();
+        });
+    }
+
     test('runs the first bilingual product expansion tools', async ({ page }) => {
         await page.goto('/tools/diff/');
         await page.locator('#diff-left').fill('one\ntwo');

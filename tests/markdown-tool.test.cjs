@@ -27,3 +27,21 @@ test('escapes executable HTML and event attributes', () => {
         assert.doesNotMatch(html, /<(?:script|img|svg)\b|<[a-z][^>]*\son(?:error|load)\s*=|href="(?:javascript|data):/i);
     }
 });
+
+test('keeps inline code literal even within emphasis', () => {
+    assert.equal(markdown.render('**Run `a_b_c & <tag>` now**'), '<p><strong>Run <code>a_b_c &amp; &lt;tag&gt;</code> now</strong></p>');
+    assert.equal(markdown.render('`**not bold** [not a link](https://example.test)`'), '<p><code>**not bold** [not a link](https://example.test)</code></p>');
+});
+
+test('preserves links with query separators and Markdown punctuation', () => {
+    assert.equal(markdown.render('[**Open**](https://example.test/a_b_c?x=1&y=2)'), '<p><a href="https://example.test/a_b_c?x=1&amp;y=2" rel="noreferrer noopener"><strong>Open</strong></a></p>');
+    assert.match(markdown.render('[x](https://example.test/?q=&#34;)'), /href="https:\/\/example.test\/\?q=&amp;#34;"/);
+    assert.equal(markdown.render('[x](https://example.test/ "ignored title")'), '<p><a href="https://example.test/" rel="noreferrer noopener">x</a></p>');
+});
+
+test('keeps literal token-like input and safely escapes generated link attributes', () => {
+    const literal = '\x01CGMD0\x02';
+    assert.equal(markdown.render(literal + ' `x`'), '<p>' + literal + ' <code>x</code></p>');
+    assert.equal(markdown.render('[`x_y_z`](https://example.test/)'), '<p><a href="https://example.test/" rel="noreferrer noopener"><code>x_y_z</code></a></p>');
+    assert.match(markdown.render('[x](https://example.test/"x)'), /href="https:\/\/example.test\/&quot;x"/);
+});

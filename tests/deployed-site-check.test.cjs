@@ -276,3 +276,29 @@ test('local capture checking is route-bound and rejects unnecessary form, analyt
             .includes('missing fingerprinted local capture asset: responses-events-core'));
     }
 });
+
+test('monitors both published inquiry routes without expecting visitor analytics', () => {
+    const routes = checker.checks.filter(check => check.projectBrief);
+    assert.deepEqual(routes.map(({ path, language, status, analytics, provenance }) => ({
+        path, language, status, analytics, provenance,
+    })), [
+        { path: '/work-with-me/', language: 'zh-cn', status: 200, analytics: false, provenance: true },
+        { path: '/en/work-with-me/', language: 'en', status: 200, analytics: false, provenance: true },
+    ]);
+    for (const check of routes) assert.deepEqual(checker.validateResponse(check, 404, 'missing'), ['expected HTTP 200, received 404']);
+});
+
+test('detects a broken inquiry builder or reintroduced analytics in either locale', () => {
+    const source = 'a'.repeat(40);
+    const asset = '/js/project-brief.min.' + 'b'.repeat(64) + '.js';
+    for (const check of checker.checks.filter(check => check.projectBrief)) {
+        const url = 'https://example.com' + check.path;
+        const html = `<html lang="${check.language}"><head><title>Inquiry</title><meta name="description" content="A draft"><meta name="codeglimpse-source" content="${source}"><link rel="canonical" href="${url}"><link rel="alternate" hreflang="zh-cn" href="/work-with-me/"><link rel="alternate" hreflang="en" href="/en/work-with-me/"><link rel="alternate" hreflang="x-default" href="/work-with-me/"><link rel="stylesheet" href="/style.css"></head><body><main><section data-project-brief></section><script src="${asset}" defer></script></main><script src="/js/toast.abc.js"></script><script src="/js/workspace.abc.js"></script></body></html>`;
+        const run = body => checker.validateResponse(check, 200, body, url, { expectClarity: true, sourceCommit: source });
+        assert.deepEqual(run(html), []);
+        assert.ok(checker.collectLocalAssetUrls(url, html).includes('https://example.com' + asset));
+        assert.ok(run(html.replace('data-project-brief', '')).includes('missing project brief builder'));
+        assert.ok(run(html.replace(asset, 'https://external.example' + asset)).includes('missing fingerprinted local project brief script'));
+        assert.ok(run(html.replace('</head>', '<script data-codeglimpse-analytics-config></script></head>')).includes('project inquiry page must not load analytics'));
+    }
+});

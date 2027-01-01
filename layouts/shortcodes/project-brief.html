@@ -4,6 +4,7 @@
     data-preview-message="{{ if $en }}Draft ready to review.{{ else }}简报已生成，请先核对。{{ end }}"
     data-copy-message="{{ if $en }}Brief copied. Nothing has been sent.{{ else }}已复制简报，尚未发送。{{ end }}"
     data-copy-failed="{{ if $en }}Clipboard unavailable. The text is selected for manual copying.{{ else }}无法访问剪贴板。已选中文字，可手动复制。{{ end }}"
+    data-copy-failed-unselected="{{ if $en }}Clipboard unavailable. Select the draft text to copy it manually.{{ else }}无法访问剪贴板。可在简报草稿中选中文字后手动复制。{{ end }}"
     data-clear-message="{{ if $en }}Draft cleared.{{ else }}已清空草稿。{{ end }}">
     <h2 id="project-brief-title">{{ if $en }}Make a copyable brief{{ else }}生成可复制的简报{{ end }}</h2>
     <p id="project-brief-privacy">{{ if $en }}This builder does not save or send entries. This page does not load analytics. Use synthetic examples, not confidential information.{{ else }}简报工具不保存、不发送输入；本页不加载统计脚本。请用虚构示例，不要填机密信息。{{ end }}</p>

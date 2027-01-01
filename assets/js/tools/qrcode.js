@@ -8,11 +8,11 @@
     const t = en ? {
         encode: 'Generate a QR code', input: 'Text or URL', level: 'Error correction', size: 'PNG size', generate: 'Generate', download: 'Download PNG', clear: 'Clear',
         decode: 'Read a QR image', file: 'Choose QR image', output: 'Decoded content', copy: 'Copy content', processing: 'Processing…', ready: 'QR code ready.', noCode: 'No QR code found. Crop closer to the code and try a sharper image.', decoded: 'QR content decoded. Links are not opened automatically.',
-        hint: 'Up to 2000 UTF-8 bytes. Higher correction needs more space.', fileHint: 'Static PNG, JPEG, WebP; up to 20 MiB and 16 million pixels. Reads one QR code per image.', copied: 'Copied', failed: 'Copy failed; copy the text manually.',
+        hint: 'Up to 2000 UTF-8 bytes. Higher correction needs more space.', fileHint: 'Static PNG, JPEG, WebP; up to 20 MiB and 16 million pixels. Reads one QR code per image.', copied: 'Copied', failed: 'Copy failed; copy the text manually.', lineEndingsFailed: 'Copy failed; clipboard access is needed to preserve the original line endings.',
     } : {
         encode: '生成二维码', input: '文字或网址', level: '纠错等级', size: 'PNG 尺寸', generate: '生成', download: '下载 PNG', clear: '清空',
         decode: '解析二维码图片', file: '选择二维码图片', output: '识别内容', copy: '复制内容', processing: '正在处理…', ready: '二维码已生成。', noCode: '未找到二维码，请裁剪到二维码附近并换用更清晰的图片。', decoded: '识别完成，不会自动打开其中的网址。',
-        hint: '最多 2000 个 UTF-8 字节；纠错等级越高，可容纳的内容越少。', fileHint: '支持静态 PNG、JPEG、WebP，最大 20 MiB、1600 万像素，每张图片识别一个二维码。', copied: '已复制', failed: '复制失败，请手动复制文本。',
+        hint: '最多 2000 个 UTF-8 字节；纠错等级越高，可容纳的内容越少。', fileHint: '支持静态 PNG、JPEG、WebP，最大 20 MiB、1600 万像素，每张图片识别一个二维码。', copied: '已复制', failed: '复制失败，请手动复制文本。', lineEndingsFailed: '复制失败；保留原始换行需要浏览器剪贴板权限。',
     };
     root.innerHTML = `<div class="tool-container media-tool media-columns">
         <section><h3>${t.encode}</h3><label class="tool-label" for="qr-input">${t.input}</label><textarea class="tool-input" id="qr-input" rows="5" maxlength="2000" spellcheck="false"></textarea><p class="media-hint">${t.hint}</p>
@@ -23,6 +23,18 @@
         <p class="tool-status" id="qr-decode-status" role="status" aria-live="polite"></p><label class="tool-label" for="qr-output">${t.output}</label><textarea class="tool-input" id="qr-output" rows="7" readonly></textarea><button class="tool-btn" id="qr-copy" type="button" disabled>${t.copy}</button></section></div>`;
     const get = id => root.querySelector('#qr-' + id);
     let encodeRevision = 0, decodeRevision = 0, encodeJob = null, decodeJob = null, png = null;
+    // The display textarea normalizes line endings; keep the actual decoded
+    // string independently so copying does not silently change QR content.
+    let decodedText = '';
+    const decodeStatus = (message, type = '') => window.CodeGlimpseToolUi.setStatus(get('decode-status'), type, message);
+    function invalidateDecode() {
+        decodeRevision += 1;
+        decodeJob?.cancel();
+        decodedText = '';
+        get('output').value = '';
+        get('copy').disabled = true;
+        decodeStatus('');
+    }
     function invalidate() { encodeRevision += 1; encodeJob?.cancel(); png = null; get('download').disabled = true; get('preview').hidden = true; get('generate').disabled = false; get('encode-status').textContent = ''; }
     for (const id of ['input', 'level', 'size']) get(id).addEventListener('input', invalidate);
     get('generate').addEventListener('click', async () => {
@@ -51,11 +63,10 @@
         finally { if (token === encodeRevision) get('generate').disabled = false; }
     });
     get('file').addEventListener('change', async () => {
-        decodeRevision += 1; const token = decodeRevision;
-        decodeJob?.cancel(); get('output').value = ''; get('copy').disabled = true; get('decode-status').textContent = '';
+        invalidateDecode(); const token = decodeRevision;
         const selected = get('file').files[0];
         if (!selected) return;
-        get('decode-status').textContent = t.processing;
+        decodeStatus(t.processing);
         let source, canvas;
         try {
             source = await file.load(selected);
@@ -69,16 +80,29 @@
             decodeJob = worker.run(root.dataset.toolWorker, { kind: 'decode', pixels, width: canvas.width, height: canvas.height }, [pixels.buffer]);
             const decoded = await decodeJob.promise;
             if (token !== decodeRevision) return;
-            get('output').value = decoded ?? '';
-            get('copy').disabled = !decoded;
-            get('decode-status').textContent = decoded === null ? t.noCode : t.decoded;
-        } catch (error) { if (token === decodeRevision) get('decode-status').textContent = errors.message(error, en); }
+            decodedText = decoded ?? '';
+            get('output').value = decodedText;
+            get('copy').disabled = decodedText.length === 0;
+            decodeStatus(decoded === null ? t.noCode : t.decoded);
+        } catch (error) { if (token === decodeRevision) decodeStatus(errors.message(error, en), 'error'); }
         finally { source?.close(); if (canvas) canvas.width = canvas.height = 0; }
     });
     get('download').addEventListener('click', () => { if (png) file.download(png, 'qr-code.png'); });
-    get('copy').addEventListener('click', event => window.CodeGlimpseToolUi.copy({ button: event.currentTarget, value: get('output').value, status: get('decode-status'), messages: { empty: t.noCode, copied: t.copied, copyFailed: t.failed } }));
+    get('copy').addEventListener('click', async () => {
+        if (!decodedText.length || get('copy').disabled) return;
+        const token = decodeRevision;
+        const text = decodedText;
+        get('copy').disabled = true;
+        let copied = false;
+        try { copied = await window.CodeGlimpseClipboard.copy(text); } catch { /* explain failure below */ }
+        // A clear/new image must not inherit the old operation's feedback or
+        // disabled state. An OS clipboard write already started may still finish.
+        if (token !== decodeRevision) return;
+        decodeStatus(copied ? t.copied : text.includes('\r') ? t.lineEndingsFailed : t.failed, copied ? 'success' : 'error');
+        get('copy').disabled = false;
+    });
     get('clear').addEventListener('click', () => {
-        invalidate(); decodeRevision += 1; decodeJob?.cancel(); get('input').value = ''; get('file').value = ''; get('output').value = ''; get('copy').disabled = true; get('decode-status').textContent = '';
+        invalidate(); invalidateDecode(); get('input').value = ''; get('file').value = '';
         get('preview').width = get('preview').height = 0; get('input').focus();
     });
     window.addEventListener('pagehide', event => { if (!event.persisted) { invalidate(); decodeRevision += 1; decodeJob?.cancel(); } });

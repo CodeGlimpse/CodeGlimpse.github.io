@@ -86,17 +86,26 @@
     }
 
     function buildPassword(normalized, randomIndex) {
-        const characters = normalized.sets.map((set) => (
-            set.characters[randomIndex(set.characters.length)]
+        const classMasks = normalized.sets.flatMap((set, index) => (
+            Array(set.characters.length).fill(1 << index)
         ));
-        while (characters.length < normalized.length) {
-            characters.push(normalized.pool[randomIndex(normalized.pool.length)]);
+        const completeMask = (1 << normalized.sets.length) - 1;
+
+        // Draw whole candidates from the same uniform pool. Conditioning on
+        // every selected class being present keeps all valid strings equally
+        // likely; forcing one character per class and shuffling does not.
+        for (let attempt = 0; attempt < 1024; attempt += 1) {
+            const characters = [];
+            let seen = 0;
+            for (let index = 0; index < normalized.length; index += 1) {
+                const selected = randomIndex(normalized.pool.length);
+                characters.push(normalized.pool[selected]);
+                seen |= classMasks[selected];
+            }
+            if (seen === completeMask) return characters.join('');
         }
-        for (let index = characters.length - 1; index > 0; index -= 1) {
-            const swapIndex = randomIndex(index + 1);
-            [characters[index], characters[swapIndex]] = [characters[swapIndex], characters[index]];
-        }
-        return characters.join('');
+
+        throw new Error('Could not generate a password satisfying every selected class');
     }
 
     function generate(options, source) {
@@ -116,7 +125,24 @@
 
     function estimateEntropy(options) {
         const normalized = normalizeOptions(options);
-        return normalized.length * Math.log2(normalized.pool.length);
+        // Inclusion-exclusion counts strings that miss none of the selected
+        // disjoint classes. BigInt avoids rounding the count during subtraction.
+        const length = BigInt(normalized.length);
+        let validCount = 0n;
+        for (let mask = 0; mask < (1 << normalized.sets.length); mask += 1) {
+            let remaining = normalized.pool.length;
+            let omitted = 0;
+            normalized.sets.forEach((set, index) => {
+                if ((mask & (1 << index)) !== 0) {
+                    remaining -= set.characters.length;
+                    omitted += 1;
+                }
+            });
+            const count = BigInt(remaining) ** length;
+            validCount += omitted % 2 === 0 ? count : -count;
+        }
+        // The supported pool sizes and maximum length keep this conversion finite.
+        return Math.log2(Number(validCount));
     }
 
     return { AMBIGUOUS, CHARACTER_SETS, estimateEntropy, generate, generateMany, normalizeOptions };

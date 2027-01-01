@@ -4,6 +4,10 @@ async function load(file) {
     if (!file || file.size === 0) throw new Error('invalid');
     if (file.size > core.MAX_BYTES) throw new Error('bytes');
     core.inspect(new Uint8Array(await file.arrayBuffer()));
+    const decoded = await decode(file);
+    return { ...decoded, name: file.name, bytes: file.size };
+}
+async function decode(file) {
     let image, close;
     try {
         if (typeof createImageBitmap === 'function') {
@@ -18,7 +22,7 @@ async function load(file) {
         }
         const width = image.width, height = image.height;
         core.dimensions(width, height);
-        return { image, width, height, close, name: file.name, bytes: file.size };
+        return { image, width, height, close };
     } catch {
         close?.();
         throw new Error('invalid');
@@ -46,4 +50,4 @@ function download(data, name) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function size(bytes) { return bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + ' KiB' : (bytes / 1024 / 1024).toFixed(2) + ' MiB'; }
-module.exports = { load, thumbnail, blob, download, size };
+module.exports = { load, decode, thumbnail, blob, download, size };

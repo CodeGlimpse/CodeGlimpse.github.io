@@ -5,12 +5,12 @@
     const lang = container.getAttribute('data-lang') || 'en';
     const t = lang === 'zh-cn' ? {
         length: '密码长度', count: '生成数量', lower: '小写字母', upper: '大写字母', numbers: '数字', symbols: '符号',
-        ambiguous: '排除易混淆字符（I、l、1、O、0、o）', entropy: '估算熵', bits: '位', generate: '生成密码', clear: '清空',
+        ambiguous: '排除易混淆字符（I、l、1、O、0、o）', entropy: '当前设置估算熵', bits: '位', generate: '生成密码', clear: '清空',
         output: '生成结果', copy: '复制全部', generated: '密码已在浏览器本地生成', failed: '无法生成密码',
         copied: '已复制', copyFailed: '复制失败，请手动复制', empty: '请先生成密码'
     } : {
         length: 'Password Length', count: 'Quantity', lower: 'Lowercase', upper: 'Uppercase', numbers: 'Numbers', symbols: 'Symbols',
-        ambiguous: 'Exclude ambiguous characters (I, l, 1, O, 0, o)', entropy: 'Estimated Entropy', bits: 'bits', generate: 'Generate Passwords', clear: 'Clear',
+        ambiguous: 'Exclude ambiguous characters (I, l, 1, O, 0, o)', entropy: 'Estimated Entropy for Current Settings', bits: 'bits', generate: 'Generate Passwords', clear: 'Clear',
         output: 'Generated Passwords', copy: 'Copy All', generated: 'Passwords generated locally in your browser', failed: 'Unable to generate passwords',
         copied: 'Copied', copyFailed: 'Copy failed; please copy manually', empty: 'Generate a password first'
     };

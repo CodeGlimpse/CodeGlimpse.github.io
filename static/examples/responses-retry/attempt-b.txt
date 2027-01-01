@@ -1,0 +1,3 @@
+data: {"type":"response.created","response":{"id":"resp_synthetic_b","object":"response","status":"in_progress"}}
+
+: end of fixture

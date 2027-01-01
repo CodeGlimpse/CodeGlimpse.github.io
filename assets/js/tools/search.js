@@ -20,26 +20,41 @@ function mountCatalog() {
         ? visible + ' / ' + total + ' 个工具'
         : visible + ' / ' + total + ' tools';
 
-    function readPreferences() {
+    function readPreferences(fallback = { favorites: [], recent: [] }) {
+        let stored;
         try {
-            const value = JSON.parse(localStorage.getItem(storageKey) || '{}');
+            stored = localStorage.getItem(storageKey);
+        } catch {
+            return fallback;
+        }
+        try {
+            const value = JSON.parse(stored || '{}');
             return {
-                favorites: Array.isArray(value.favorites) ? value.favorites : [],
-                recent: Array.isArray(value.recent) ? value.recent : []
+                favorites: Array.isArray(value?.favorites) ? value.favorites.slice(0, 50) : [],
+                recent: Array.isArray(value?.recent) ? value.recent.slice(0, 20) : []
             };
         } catch {
             return { favorites: [], recent: [] };
         }
     }
 
-    function writePreferences(preferences) {
+    // All catalog controls use the same current-document state, even when storage is denied.
+    let preferences = readPreferences();
+    let hasUnpersistedChanges = false;
+
+    function refreshPreferences() {
+        if (!hasUnpersistedChanges) preferences = readPreferences(preferences);
+    }
+
+    function writePreferences() {
+        preferences.favorites = preferences.favorites.slice(0, 50);
+        preferences.recent = preferences.recent.slice(0, 20);
         try {
-            localStorage.setItem(storageKey, JSON.stringify({
-                favorites: preferences.favorites.slice(0, 50),
-                recent: preferences.recent.slice(0, 20)
-            }));
+            localStorage.setItem(storageKey, JSON.stringify(preferences));
+            hasUnpersistedChanges = false;
         } catch {
-            // Private browsing may reject localStorage; the catalog remains usable.
+            // Keep unsaved choices for this document; do not claim they survive a reload.
+            hasUnpersistedChanges = true;
         }
     }
 
@@ -72,9 +87,9 @@ function mountCatalog() {
             link.href = sourceLink.href;
             link.textContent = card.querySelector('.tool-title')?.textContent || id;
             link.addEventListener('click', () => {
-                const preferences = readPreferences();
+                refreshPreferences();
                 preferences.recent = [id, ...preferences.recent.filter((item) => item !== id)];
-                writePreferences(preferences);
+                writePreferences();
             });
             recentList.appendChild(link);
         });
@@ -84,7 +99,6 @@ function mountCatalog() {
     function applyFilters() {
         const searchTerm = searchInput.value;
         const category = categorySelect?.value || 'all';
-        const preferences = readPreferences();
         const onlyFavorites = favoritesOnly?.getAttribute('aria-pressed') === 'true';
         let visibleCount = 0;
 
@@ -106,21 +120,20 @@ function mountCatalog() {
         const links = card.querySelectorAll('[data-tool-link]');
         const favorite = card.querySelector('[data-tool-favorite]');
         links.forEach((link) => link.addEventListener('click', () => {
-            const preferences = readPreferences();
+            refreshPreferences();
             preferences.recent = [card.dataset.toolId, ...preferences.recent.filter((id) => id !== card.dataset.toolId)];
-            writePreferences(preferences);
-            updateRecent(preferences.recent);
+            writePreferences();
+            renderPreferences();
         }));
         favorite?.addEventListener('click', (event) => {
             event.preventDefault();
             event.stopPropagation();
-            const preferences = readPreferences();
+            refreshPreferences();
             const index = preferences.favorites.indexOf(card.dataset.toolId);
             if (index >= 0) preferences.favorites.splice(index, 1);
             else preferences.favorites.unshift(card.dataset.toolId);
-            writePreferences(preferences);
-            updateFavoriteButtons(preferences.favorites);
-            applyFilters();
+            writePreferences();
+            renderPreferences();
         });
     });
 
@@ -146,10 +159,29 @@ function mountCatalog() {
         applyFilters();
     });
 
-    const preferences = readPreferences();
-    updateFavoriteButtons(preferences.favorites);
-    updateRecent(preferences.recent);
-    applyFilters();
+    function renderPreferences() {
+        updateFavoriteButtons(preferences.favorites);
+        updateRecent(preferences.recent);
+        applyFilters();
+    }
+
+    window.addEventListener('storage', (event) => {
+        if (event.key !== storageKey && event.key !== null) return;
+        try {
+            if (event.storageArea !== localStorage) return;
+        } catch {
+            return;
+        }
+        refreshPreferences();
+        renderPreferences();
+    });
+    window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
+        refreshPreferences();
+        renderPreferences();
+    });
+
+    renderPreferences();
     finder.hidden = false;
 }
 

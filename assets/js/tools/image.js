@@ -68,7 +68,7 @@
         if (!source || busy) return;
         invalidate(); const token = revision;
         const original = source;
-        let canvas;
+        let canvas, encoded;
         try {
             const size = core.resize(original.width, original.height, width.value);
             const settings = core.options(mime.value, quality.value, background.value);
@@ -79,14 +79,20 @@
             context.drawImage(original.image, 0, 0, size.width, size.height);
             const data = await file.blob(canvas, settings.mime, settings.quality);
             if (token !== revision) return;
+            // Preview the same encoded bytes that will be downloaded, not the
+            // uncompressed intermediary (which hides JPEG/WebP artifacts).
+            canvas.width = canvas.height = 0;
+            encoded = await file.decode(data);
+            if (token !== revision) return;
+            if (encoded.width !== size.width || encoded.height !== size.height) throw new Error('invalid');
             const change = Math.round((1 - data.size / original.bytes) * 100);
             const changeText = change >= 0 ? (en ? `${change}% smaller` : `减少 ${change}%`) : (en ? `${-change}% larger` : `增加 ${-change}%`);
             get('result-info').textContent = size.width + ' × ' + size.height + ' · ' + file.size(data.size) + ' · ' + changeText;
-            file.thumbnail(get('result-preview'), canvas, size.width, size.height);
+            file.thumbnail(get('result-preview'), encoded.image, encoded.width, encoded.height);
             result = { data, name: original.name.replace(/\.[^.]*$/, '').replace(/[\\/:*?"<>|]/g, '_') + '-' + size.width + 'x' + size.height + (settings.mime === 'image/jpeg' ? '.jpg' : '.webp') };
             get('result').hidden = false; get('download').disabled = false; status(t.ready);
         } catch (error) { if (token === revision) status(errors.message(error, en)); }
-        finally { if (canvas) canvas.width = canvas.height = 0; busy = false; get('convert').disabled = !source; }
+        finally { encoded?.close(); if (canvas) canvas.width = canvas.height = 0; busy = false; get('convert').disabled = !source; }
     });
     get('download').addEventListener('click', () => { if (result) file.download(result.data, result.name); });
     get('clear').addEventListener('click', () => {

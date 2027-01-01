@@ -38,12 +38,17 @@
 
     copy.addEventListener('click', async () => {
         const attempt = ++revision;
+        const focusAtStart = document.activeElement;
         render();
         try {
             await navigator.clipboard.writeText(output.value);
             if (revision === attempt) status.textContent = box.dataset.copyMessage;
         } catch {
             if (revision !== attempt) return;
+            if (document.activeElement !== focusAtStart) {
+                status.textContent = box.dataset.copyFailedUnselected;
+                return;
+            }
             status.textContent = box.dataset.copyFailed;
             output.focus();
             output.select();

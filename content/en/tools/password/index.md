@@ -25,4 +25,4 @@ Choose the length, count, and character classes, then generate. Passwords are no
 - Keep several character classes enabled, or increase length when reducing the character pool.
 - Store passwords in a trusted password manager and avoid sending them through plain-text chat, email, or screenshots.
 
-The displayed entropy is an estimate based on pool size. It does not represent a site's password policy or the complete security of an account.
+The displayed entropy estimates the number of equally probable passwords that satisfy every selected character class for the current settings. Generation discards candidates missing a selected class. The estimate does not represent a site's password policy or the complete security of an account.

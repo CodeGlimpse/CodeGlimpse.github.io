@@ -1,0 +1,29 @@
+{{- $en := eq .Page.Language.Lang "en" -}}
+<details data-project-brief-example>
+    <summary>{{ if $en }}See a sample brief: compare two JSON configs{{ else }}看一个填写示例：比较两份 JSON 配置{{ end }}</summary>
+    {{ if $en }}
+    <p>This is a fictional brief, not a client case study.</p>
+    <dl>
+        <dt><strong>Goal</strong></dt>
+        <dd>Before a release, the team needs to see which settings changed between two JSON exports.</dd>
+        <dt><strong>Current process</strong></dt>
+        <dd>We compare the files line by line. Reordering object keys makes unchanged settings look different.</dd>
+        <dt><strong>First version</strong></dt>
+        <dd>Show the field paths for values that were added, removed, or edited. A change in object key order alone should report no changes. Test with two made-up JSON files.</dd>
+        <dt><strong>Constraints</strong></dt>
+        <dd>Everything should work in the browser without uploading files. Use only invented configurations in the brief.</dd>
+    </dl>
+    {{ else }}
+    <p>这是虚构的需求，不是客户案例。</p>
+    <dl>
+        <dt><strong>目标</strong></dt>
+        <dd>发布前，团队想快速看出两份 JSON 导出里哪些配置变了。</dd>
+        <dt><strong>现状</strong></dt>
+        <dd>现在逐行对照。对象键换了顺序，看起来像有改动，其实值没变。</dd>
+        <dt><strong>首版验收</strong></dt>
+        <dd>列出新增、删除和改值的字段路径。只调整对象键的顺序时，结果应提示没有变化。用两份虚构的 JSON 文件验收。</dd>
+        <dt><strong>限制</strong></dt>
+        <dd>在浏览器内完成，不上传文件。简报里只用虚构配置。</dd>
+    </dl>
+    {{ end }}
+</details>

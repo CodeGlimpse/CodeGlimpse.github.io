@@ -1,0 +1,5 @@
+data: {"type":"response.created","response":{"id":"resp_synthetic_a","object":"response","status":"in_progress"}}
+
+data: {"type":"response.failed","response":{"id":"resp_synthetic_a","object":"response","status":"failed"}}
+
+: end of fixture

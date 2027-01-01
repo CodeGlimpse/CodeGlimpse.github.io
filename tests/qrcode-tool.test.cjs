@@ -15,7 +15,7 @@ function pixels(matrix, scale = 4) {
     return { data, width };
 }
 test('QR encoding and independent decoding preserve Unicode at all correction levels', () => {
-    for (const level of ['L', 'M', 'Q', 'H']) for (const text of ['https://example.com/?a=1&b=2', '你好，Fernweh 👋\n日本語', '  ']) {
+    for (const level of ['L', 'M', 'Q', 'H']) for (const text of ['https://example.com/?a=1&b=2', '你好，Fernweh 👋\n日本語', '  ', '一\r\nsecond\rthird\n ']) {
         const input = pixels(qr.encode(text, level));
         assert.equal(qr.decode(input.data, input.width, input.width), text);
     }

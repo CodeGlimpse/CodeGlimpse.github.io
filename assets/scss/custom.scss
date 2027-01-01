@@ -252,6 +252,9 @@
         outline-offset: 2px;
     }
 
+    [data-response-open-file] { margin-block-start: 0.55rem; }
+    [data-response-file-status]:empty { margin: 0; }
+
     .responses-inspector__actions {
         display: flex;
         flex-wrap: wrap;

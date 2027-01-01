@@ -25,4 +25,4 @@ The browser re-encodes the decoded, oriented image without preserving the origin
 1. Select an image and inspect its dimensions and preview.
 2. Enter the target width; height follows the original ratio. Choose format and quality.
 3. For JPEG, confirm the background color, then process the image.
-4. Compare and download the result. Changing settings requires processing again so the download matches your choices.
+4. Compare the thumbnail decoded from the exported file and its file size, then download the result. The thumbnail is scaled for display, so inspect the downloaded image at full size for fine detail. Changing settings requires processing again so the download matches your choices.

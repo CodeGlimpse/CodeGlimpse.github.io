@@ -545,6 +545,47 @@ test.describe('online tools', () => {
         await expect(page.locator('#bmi-result')).toBeHidden();
     });
 
+    for (const route of ['/tools/bmi/', '/en/tools/bmi/']) {
+        test(`BMI only shows a result and error for current measurements: ${route}`, async ({ page }) => {
+            await page.goto(route);
+            const height = page.locator('#bmi-height');
+            const weight = page.locator('#bmi-weight');
+            const result = page.locator('#bmi-result');
+            const error = page.locator('#bmi-error');
+            const calc = page.locator('#bmi-calc');
+
+            await height.fill('175');
+            await weight.fill('70');
+            await calc.click();
+            await expect(result).toBeVisible();
+            await expect(result.locator('.bmi-value')).toHaveText('BMI: 22.9');
+
+            await weight.fill('80');
+            await expect(result).toBeHidden();
+            await expect(result.locator('.bmi-value')).toBeEmpty();
+            await expect(result.locator('.bmi-status')).toBeEmpty();
+            await weight.press('Enter');
+            await expect(result.locator('.bmi-value')).toHaveText('BMI: 26.1');
+            await height.focus();
+            await expect(result).toBeVisible();
+
+            await height.fill('200');
+            await expect(result).toBeHidden();
+            await calc.click();
+            await expect(result.locator('.bmi-value')).toHaveText('BMI: 20.0');
+
+            await height.fill('');
+            await expect(result).toBeHidden();
+            await calc.click();
+            await expect(error).not.toBeEmpty();
+            await height.fill('165');
+            await expect(error).toBeEmpty();
+            await expect(result).toBeHidden();
+            await calc.click();
+            await expect(result.locator('.bmi-value')).toHaveText('BMI: 29.4');
+        });
+    }
+
     test('converts and resets colors with validation feedback', async ({ page }) => {
         await page.goto('/en/tools/color/');
 
@@ -1132,6 +1173,67 @@ test.describe('online tools', () => {
         await expect(page.locator('#xml-output-panel')).toBeHidden();
         await expect(page.locator('#xml-status')).toContainText('Invalid XML');
     });
+
+    for (const path of ['/tools/xml/', '/en/tools/xml/']) {
+        test(`XML output belongs to the current input: ${path}`, async ({ page }) => {
+            await page.goto(path);
+            const input = page.locator('#xml-input');
+            const output = page.locator('#xml-output');
+            const panel = page.locator('#xml-output-panel');
+            await input.fill('<root><old/></root>');
+            await page.locator('#xml-format').click();
+            await expect(panel).toBeVisible();
+            await input.fill('<root><new/></root>');
+            await expect(panel).toBeHidden();
+            await expect(output).toHaveValue('');
+            await expect(page.locator('#xml-copy')).toBeDisabled();
+            await expect(page.locator('#xml-download')).toBeDisabled();
+            await expect(page.locator('#xml-status')).toBeEmpty();
+            await page.locator('#xml-validate').click();
+            await expect(panel).toBeHidden();
+            await expect(page.locator('#xml-status')).toHaveClass(/success/);
+            await page.locator('#xml-minify').click();
+            await expect(output).toHaveValue('<root><new/></root>');
+            const [download] = await Promise.all([
+                page.waitForEvent('download'),
+                page.locator('#xml-download').click(),
+            ]);
+            const stream = await download.createReadStream();
+            const chunks = [];
+            for await (const chunk of stream) chunks.push(chunk);
+            expect(Buffer.concat(chunks).toString('utf8')).toBe('<root><new/></root>');
+            await page.locator('#xml-validate').click();
+            await expect(panel).toBeHidden();
+            await expect(output).toHaveValue('');
+            await input.fill('');
+            await page.locator('#xml-format').click();
+            await expect(page.locator('#xml-status')).toHaveClass(/error/);
+            await expect(panel).toBeHidden();
+        });
+
+        test(`XML late clipboard completion cannot replace current status: ${path}`, async ({ page }) => {
+            await page.goto(path);
+            await page.evaluate(() => {
+                window.CodeGlimpseClipboard.copy = () => new Promise(resolve => {
+                    window.finishXmlCopy = resolve;
+                });
+            });
+            await page.locator('#xml-input').fill('<old/>');
+            await page.locator('#xml-format').click();
+            await page.locator('#xml-copy').click();
+            await expect.poll(() => page.evaluate(() => typeof window.finishXmlCopy)).toBe('function');
+            await page.locator('#xml-input').fill('<broken>');
+            await page.locator('#xml-format').click();
+            await expect(page.locator('#xml-status')).toHaveClass(/error/);
+            const before = await page.locator('#xml-status').textContent();
+            await page.evaluate(async () => {
+                window.finishXmlCopy(true);
+                await new Promise(resolve => setTimeout(resolve, 50));
+            });
+            await expect(page.locator('#xml-status')).toHaveText(before);
+            await expect(page.locator('#xml-output-panel')).toBeHidden();
+        });
+    }
 
     test('runs the first bilingual product expansion tools', async ({ page }) => {
         await page.goto('/tools/diff/');

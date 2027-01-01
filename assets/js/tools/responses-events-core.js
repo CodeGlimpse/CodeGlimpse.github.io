@@ -12,9 +12,22 @@
         ['response.failed', 'failed'],
         ['response.incomplete', 'incomplete'],
     ]);
+    const CLIENT_EVENTS = new Set(['response.create', 'response.steer']);
     const SNAPSHOT_STATUSES = new Set(['completed', 'failed', 'incomplete', 'cancelled', 'queued', 'in_progress']);
     const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
     const own = (value, key) => object(value) && Object.hasOwn(value, key) ? value[key] : undefined;
+
+    function responseId(value) {
+        const id = own(value, 'id');
+        return typeof id === 'string' && id.trim() ? id : null;
+    }
+
+    function isClientEvent(value) { return CLIENT_EVENTS.has(own(value, 'type')); }
+
+    function isResponseEvent(value) {
+        const type = own(value, 'type');
+        return typeof type === 'string' && (type.startsWith('response.') || type === 'error');
+    }
 
     function bound(input) {
         if (typeof input !== 'string') return 'invalid-shape';
@@ -37,6 +50,19 @@
             return { status: 'invalid-json', effort: 'not-shown' };
         }
         if (!object(value)) return { status: 'invalid-shape', effort: 'not-shown' };
+        if (own(value, 'object') === 'response') {
+            return { status: 'response-not-request', effort: 'not-shown' };
+        }
+        // Responses WebSocket response.create is a client event with the
+        // ordinary create body at the top level, not a server response event
+        // or the nested response object used by a different protocol.
+        if (own(value, 'type') === 'response.create') {
+            if (own(value, 'response') !== undefined) return { status: 'invalid-shape', effort: 'not-shown' };
+        } else if (isClientEvent(value)) {
+            return { status: 'client-event-not-create', effort: 'not-shown' };
+        } else if (isResponseEvent(value)) {
+            return { status: 'response-not-request', effort: 'not-shown' };
+        }
         return { status: 'observed', effort: effort(own(own(value, 'reasoning'), 'effort')) };
     }
 
@@ -47,21 +73,40 @@
     function collect() {
         const ids = new Set();
         const terminalKinds = new Set();
+        const streamIds = new Set();
+        let seenUnnamedStream = false;
         const returnedEfforts = new Set();
         const terminalTokens = new Set();
         const warnings = new Set();
         let severe = false;
         let genericError = false;
+        let seenStart = false;
+        let seenDone = false;
         let dispatched = 0;
+        let previousTerminalId;
 
         function warn(reason, blocksConclusion = false) {
             warnings.add(reason);
             if (blocksConclusion) severe = true;
         }
 
+        function noteStream(payload) {
+            const stream = own(payload, 'stream_id');
+            if (stream === undefined) seenUnnamedStream = true;
+            else if (typeof stream === 'string' && /^[A-Za-z0-9._-]{1,256}$/.test(stream)) streamIds.add(stream);
+            else {
+                warn('invalid-stream-id', true);
+                return;
+            }
+            // Named WebSocket streams can run independently; a server event
+            // without a lane marker cannot safely be tied to a named stream
+            // in a sanitized or mixed capture. Never merge their evidence.
+            if (streamIds.size > 1 || (streamIds.size && seenUnnamedStream)) warn('mixed-streams', true);
+        }
+
         function noteResponse(value, terminal) {
-            const id = own(value, 'id');
-            if (typeof id === 'string' && id) ids.add(id);
+            const id = responseId(value);
+            if (id !== null) ids.add(id);
             const foundEffort = effort(own(own(value, 'reasoning'), 'effort'));
             if (foundEffort !== 'not-shown') returnedEfforts.add(foundEffort);
             if (!terminal) return;
@@ -84,6 +129,19 @@
                 return;
             }
 
+            if (isClientEvent(payload)) {
+                warn('client-event', true);
+                return;
+            }
+            if (type.startsWith('response.') || type === 'error') noteStream(payload);
+            if (seenDone && (type.startsWith('response.') || type === 'error')) warn('attempt-boundary', true);
+            if (type === 'response.created') {
+                // IDs may be absent in a sanitized capture. Do not combine
+                // a new lifecycle with an earlier start or terminal.
+                if (seenStart || terminalKinds.size || genericError) warn('attempt-boundary', true);
+                seenStart = true;
+            }
+
             if (type === 'error') {
                 genericError = true;
                 warn('error-event');
@@ -93,6 +151,9 @@
             if (!type.startsWith('response.')) return;
             const value = own(payload, 'response');
             const terminal = TERMINALS.get(type);
+            // A later nonterminal event may be an out-of-order or partial capture.
+            // Do not attach the earlier terminal's evidence to the whole record.
+            if (terminalKinds.size && !terminal) warn('attempt-boundary', true);
             if (terminal) {
                 if (!object(value)) {
                     warn('invalid-terminal', true);
@@ -105,9 +166,21 @@
                     warn('status-mismatch', true);
                     return;
                 }
+                const terminalId = responseId(value);
+                // Same-kind endings without IDs could be separate redacted attempts.
+                // Keep known same-ID duplicates, but do not pool unknown endings.
+                if (previousTerminalId !== undefined && (previousTerminalId === null || terminalId === null)) {
+                    warn('attempt-boundary', true);
+                }
+                previousTerminalId = terminalId;
                 terminalKinds.add(terminal);
             }
             if (object(value)) noteResponse(value, Boolean(terminal));
+        }
+
+        function noteDone() {
+            seenDone = true;
+            warn('done-marker');
         }
 
         function noteSnapshot(value) {
@@ -137,7 +210,7 @@
             );
         }
 
-        return { noteEvent, noteSnapshot, warn, finish };
+        return { noteEvent, noteSnapshot, noteDone, warn, finish };
     }
 
     function inspectSSE(text) {
@@ -153,7 +226,7 @@
             if (!line) {
                 if (data.length) {
                     const joined = data.join('\n');
-                    if (joined === '[DONE]') captured.warn('done-marker');
+                    if (joined === '[DONE]') captured.noteDone();
                     else {
                         let payload;
                         try { payload = JSON.parse(joined); } catch { captured.warn('invalid-frame', true); }
@@ -189,16 +262,16 @@
         let value;
         try { value = JSON.parse(text); } catch { return report('invalid-json'); }
         if (!object(value)) return report('invalid-shape');
+        if (isClientEvent(value)) return report('request-not-response');
 
         const captured = collect();
         if (own(value, 'object') === 'response') return captured.finish(captured.noteSnapshot(value));
-        if (typeof own(value, 'type') === 'string'
-            && (value.type.startsWith('response.') || value.type === 'error')) {
+        if (isResponseEvent(value)) {
             captured.noteEvent(value);
             return captured.finish();
         }
         return report('invalid-shape');
     }
 
-    return Object.freeze({ inspectResponse, readRequest, MAX_BYTES, MAX_LINES, MAX_TOKENS });
+    return Object.freeze({ inspectResponse, readRequest, inputLimitError: bound, MAX_BYTES, MAX_LINES, MAX_TOKENS });
 });

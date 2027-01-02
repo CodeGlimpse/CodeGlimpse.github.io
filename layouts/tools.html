@@ -39,6 +39,8 @@
 <p class="tool-catalog-count" id="tool-catalog-count" role="status" aria-live="polite" aria-atomic="true"></p>
 </form>
 
+{{ partial "tools/quick-guides.html" . }}
+
 <section class="tool-recent" id="tool-recent" hidden aria-labelledby="tool-recent-title">
     <h2 id="tool-recent-title">{{ if eq .Language.Lang "zh-cn" }}最近使用{{ else }}Recently used{{ end }}</h2>
     <div class="tool-recent-list" id="tool-recent-list"></div>

@@ -59,3 +59,33 @@ test('round-trips a single empty cell instead of writing an ambiguous empty line
     assert.deepEqual(csv.csvToJson(serialized), data);
     assert.equal(csv.jsonToCsv([]), '');
 });
+
+test('JSON-to-CSV preserves exact numeric tokens including nested JSON cells', () => {
+    const raw = '[{"id":9007199254740993,"raw":1e400,"zero":-0,"nested":{"n":0.1234567890123456789,"text":"n123"},"quoted":"9007199254740993"}]';
+    const output = csv.jsonToCsv(raw);
+    assert.deepEqual(csv.parse(output), [
+        ['id', 'raw', 'zero', 'nested', 'quoted'],
+        ['9007199254740993', '1e400', '-0', '{"n":0.1234567890123456789,"text":"n123"}', '9007199254740993']
+    ]);
+    assert.deepEqual(csv.parse(csv.jsonToCsv('[[1.00,-1e-500,"s1"],[0,1E+2,{"str":"s\\n"}]]')), [
+        ['1.00','-1e-500','s1'], ['0','1E+2','{"str":"s\\n"}']
+    ]);
+});
+
+test('JSON-to-CSV never fills missing columns using inherited properties', () => {
+    const raw = '[{"constructor":"provided","toString":"literal","__proto__":"own","hasOwnProperty":"value"},{"label":"second"}]';
+    assert.deepEqual(csv.parse(csv.jsonToCsv(raw)), [
+        ['constructor','toString','__proto__','hasOwnProperty','label'],
+        ['provided','literal','own','value',''],
+        ['','','','','second']
+    ]);
+    assert.deepEqual(csv.parse(csv.jsonToCsv([{ constructor: 'mine' }, {}])), [['constructor'],['mine'],['']]);
+});
+
+test('JSON-to-CSV rejects duplicate object keys rather than silently overwriting cells', () => {
+    for (const source of ['[{"id":1,"id":2}]','[{"a":{"n":1,"\\u006e":2}}]','[[{"x":1,"x":2}]]']) {
+        assert.throws(() => csv.jsonToCsv(source), /Duplicate JSON object key/);
+    }
+    assert.deepEqual(csv.parse(csv.jsonToCsv('[{"a":{"x":1},"b":{"x":2},"text":"{\\"x\\":5}"}]')),
+        [['a','b','text'],['{"x":1}','{"x":2}','{"x":5}']]);
+});

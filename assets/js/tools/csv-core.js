@@ -138,23 +138,61 @@
         }).join('\n');
     }
 
-    function parseJsonInput(input) {
-        if (typeof input !== 'string') return input;
-        try {
-            return JSON.parse(input);
-        } catch (error) {
-            throw new SyntaxError(`Invalid JSON: ${error.message}`);
+    function parseJsonText(input) {
+        // Validate the original grammar before tagging value tokens. The tags
+        // keep every numeric lexeme intact (including nested JSON cells) while
+        // distinguishing actual strings and leaving property names unchanged.
+        JSON.parse(input);
+        const objects = [];
+        const tagged = input.replace(/"(?:\\[\s\S]|[^"\\])*"([ \t\r\n]*:)?|[{}]|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+            (token, keySuffix) => {
+                if (token === '{') {
+                    objects.push(new Set());
+                    return token;
+                }
+                if (token === '}') {
+                    objects.pop();
+                    return token;
+                }
+                if (keySuffix) {
+                    const key = JSON.parse(token.slice(0, -keySuffix.length));
+                    const keys = objects.at(-1);
+                    if (keys.has(key)) throw new SyntaxError('Duplicate JSON object key');
+                    keys.add(key);
+                    return token;
+                }
+                return token[0] === '"' ? '"s' + token.slice(1) : '"n' + token + '"';
+            });
+        return JSON.parse(tagged);
+    }
+
+    function taggedCellValue(value) {
+        if (typeof value === 'string') return value.slice(1);
+        if (value !== null && typeof value === 'object') {
+            return JSON.stringify(value).replace(/"(?:\\[\s\S]|[^"\\])*"([ \t\r\n]*:)?/g,
+                (token, keySuffix) => {
+                    if (keySuffix) return token;
+                    return token[1] === 'n' ? token.slice(2, -1) : '"' + token.slice(2);
+                });
         }
+        return cellValue(value);
     }
 
     function jsonToCsv(input, options = {}) {
-        const data = parseJsonInput(input);
+        const fromText = typeof input === 'string';
+        let data;
+        try {
+            data = fromText ? parseJsonText(input) : input;
+        } catch (error) {
+            throw new SyntaxError(`Invalid JSON: ${error.message}`);
+        }
+        const convertCell = fromText ? taggedCellValue : cellValue;
         if (!Array.isArray(data)) throw new TypeError('JSON root value must be an array');
         if (data.length === 0) return '';
 
         const delimiter = normalizeDelimiter(options.delimiter);
         if (data.every((row) => Array.isArray(row))) {
-            return serialize(data, delimiter);
+            return serialize(data.map((row) => row.map(convertCell)), delimiter);
         }
 
         const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
@@ -174,7 +212,7 @@
         }
         if (headers.length === 0) return '';
 
-        const rows = data.map((item) => headers.map((header) => item[header]));
+        const rows = data.map((item) => headers.map((header) => Object.hasOwn(item, header) ? convertCell(item[header]) : ''));
         if (options.header !== false) rows.unshift(headers);
         return serialize(rows, delimiter);
     }

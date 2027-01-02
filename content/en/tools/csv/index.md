@@ -26,5 +26,6 @@ Choose the conversion direction and delimiter, paste the content, and run the co
 - Bare blank lines are skipped. Rows with delimiters or explicitly quoted empty fields are retained. A single empty cell is exported as two double quotes.
 - CSV header names must be non-empty and unique.
 - The JSON root must be an array whose items are all objects or all arrays.
+- JSON numeric tokens are exported as their original decimal or exponent text, including nested JSON cells. Duplicate JSON keys are rejected. CSV does not preserve JSON value types; spreadsheet software may reinterpret long numbers or formulas, so import sensitive identifiers as text.
 
 Large data sets can still consume significant browser memory, so work from a copy of important source data.

@@ -35,6 +35,64 @@ test.describe('online tools', () => {
         });
     }
 
+    for (const path of ['/tools/md5/', '/en/tools/md5/']) {
+        test(`MD5 ignores clipboard completion after clear: ${path}`, async ({ page }) => {
+            await page.goto(path);
+            const input = page.locator('#md5-input');
+            const output = page.locator('#md5-output');
+            const copy = page.locator('#md5-copy');
+            const status = page.locator('#md5-status');
+            await page.evaluate(() => {
+                window.CodeGlimpseClipboard.copy = () => new Promise(resolve => {
+                    window.finishMd5Copy = resolve;
+                });
+            });
+            await input.fill('previous value');
+            await copy.click();
+            await expect(copy).toBeDisabled();
+            await page.locator('#md5-clear').click();
+            await expect(output).toHaveValue('');
+            await expect(page.locator('#md5-result-group')).toBeHidden();
+            await page.evaluate(async () => {
+                window.finishMd5Copy(true);
+                await new Promise(resolve => setTimeout(resolve, 0));
+            });
+            await expect(status).toBeEmpty();
+            await expect(copy).toBeDisabled();
+        });
+
+        test(`MD5 ignores clipboard failure from a replaced digest: ${path}`, async ({ page }) => {
+            await page.goto(path);
+            const input = page.locator('#md5-input');
+            const output = page.locator('#md5-output');
+            const copy = page.locator('#md5-copy');
+            const status = page.locator('#md5-status');
+            await page.evaluate(() => {
+                window.CodeGlimpseClipboard.copy = () => new Promise(resolve => {
+                    window.finishMd5Copy = resolve;
+                });
+            });
+            await input.fill('previous value');
+            await copy.click();
+            await expect(copy).toBeDisabled();
+            await input.fill('甲\n😀');
+            await page.locator('#md5-line-endings').selectOption('crlf');
+            await page.locator('#case-upper').check();
+            await page.locator('#md5-generate').click();
+            const expected = createHash('md5').update('甲\r\n😀', 'utf8').digest('hex').toUpperCase();
+            await expect(output).toHaveValue(expected);
+            const currentStatus = await status.textContent();
+            expect(currentStatus).not.toBe('');
+            await page.evaluate(async () => {
+                window.finishMd5Copy(false);
+                await new Promise(resolve => setTimeout(resolve, 0));
+            });
+            await expect(status).toHaveText(currentStatus);
+            await expect(output).toHaveValue(expected);
+            await expect(copy).toBeEnabled();
+        });
+    }
+
     for (const path of ['/tools/html/', '/en/tools/html/']) {
         test(`HTML entity output stays current on ${path}`, async ({ page, context }) => {
             await context.grantPermissions(['clipboard-read', 'clipboard-write']);

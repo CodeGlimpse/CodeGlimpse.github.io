@@ -269,8 +269,10 @@
     const status = document.getElementById('md5-status');
     const toolLayout = container.querySelector('.tool-text-tool');
     const ui = window.CodeGlimpseToolUi;
+    let revision = 0;
 
     const updateResult = (announce = false) => {
+        revision += 1;
         const str = input.value;
         if (!str) {
             output.value = '';
@@ -278,7 +280,7 @@
             resultGroup.setAttribute('aria-hidden', 'true');
             btnCopy.disabled = true;
             ui.setOutputState(toolLayout, 'empty');
-            if (announce) ui.setStatus(status, 'error', t.required);
+            ui.setStatus(status, announce ? 'error' : '', announce ? t.required : '');
             return;
         }
         // Textarea values use LF, including when CRLF is pasted.
@@ -293,7 +295,7 @@
         resultGroup.setAttribute('aria-hidden', 'false');
         btnCopy.disabled = false;
         ui.setOutputState(toolLayout, 'ready');
-        if (announce) ui.setStatus(status, 'success', t.generated);
+        ui.setStatus(status, announce ? 'success' : '', announce ? t.generated : '');
     };
 
     btnGenerate.onclick = () => updateResult(true);
@@ -305,6 +307,7 @@
     });
 
     btnClear.onclick = () => {
+        revision += 1;
         input.value = '';
         output.value = '';
         resultGroup.hidden = true;
@@ -315,13 +318,20 @@
         input.focus();
     };
 
-    btnCopy.onclick = () => {
-        ui.copy({
-            button: btnCopy,
-            value: output.value,
-            status,
+    btnCopy.onclick = async () => {
+        if (btnCopy.disabled || resultGroup.hidden || !output.value) return;
+        const token = revision;
+        const value = output.value;
+        btnCopy.disabled = true;
+        const copied = await ui.copy({
+            value,
             messages: { empty: t.required, copied: t.copied, copyFailed: t.copyFailed }
         });
+        // A late clipboard completion belongs to the old digest, not the
+        // current input, line-ending selection, output case or cleared state.
+        if (token !== revision) return;
+        btnCopy.disabled = false;
+        ui.setStatus(status, copied ? 'success' : 'error', copied ? t.copied : t.copyFailed);
     };
 
     ui.bindShortcut(input, () => updateResult(true));
